@@ -1,0 +1,441 @@
+import { useState, useRef, useEffect } from "react";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import { Button } from "@/components/ui/button";
+import { motion, AnimatePresence } from "framer-motion";
+import { Mic, Square, Play, Pause, Upload, Loader2, Clock, AlertCircle, TrendingUp, User, Sparkles } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+interface VocalVentResult {
+  transcript: string;
+  sentimentScore: string;
+  sentimentLabel: string;
+  stressTriggers: { time: string; trigger: string }[];
+  keywords: { word: string; count: number }[];
+  summary: string;
+  followUpQuestion: string;
+}
+
+export default function VocalVent() {
+  const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [result, setResult] = useState<VocalVentResult | null>(null);
+  const [waveformBars, setWaveformBars] = useState<number[]>(Array(20).fill(0.3));
+  
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
+
+  const MAX_RECORDING_TIME = 300; // 5 minutes in seconds
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+    };
+  }, []);
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      
+      // Set up audio analyzer for waveform
+      const audioContext = new AudioContext();
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 64;
+      source.connect(analyser);
+      analyserRef.current = analyser;
+
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          chunksRef.current.push(e.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        setAudioBlob(blob);
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      mediaRecorder.start(100);
+      setIsRecording(true);
+      setIsPaused(false);
+
+      // Start timer
+      timerRef.current = setInterval(() => {
+        setRecordingTime((prev) => {
+          if (prev >= MAX_RECORDING_TIME) {
+            stopRecording();
+            return prev;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+
+      // Start waveform animation
+      const updateWaveform = () => {
+        if (analyserRef.current) {
+          const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+          analyserRef.current.getByteFrequencyData(dataArray);
+          
+          const bars = Array.from(dataArray.slice(0, 20)).map(
+            (value) => Math.max(0.1, value / 255)
+          );
+          setWaveformBars(bars);
+        }
+        animationFrameRef.current = requestAnimationFrame(updateWaveform);
+      };
+      updateWaveform();
+
+    } catch (error) {
+      console.error("Error accessing microphone:", error);
+      alert("Could not access microphone. Please ensure you have granted permission.");
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      setIsPaused(false);
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      setWaveformBars(Array(20).fill(0.3));
+    }
+  };
+
+  const togglePause = () => {
+    if (mediaRecorderRef.current) {
+      if (isPaused) {
+        mediaRecorderRef.current.resume();
+        setIsPaused(false);
+      } else {
+        mediaRecorderRef.current.pause();
+        setIsPaused(true);
+      }
+    }
+  };
+
+  const processAudio = async () => {
+    if (!audioBlob) return;
+    
+    setIsProcessing(true);
+    
+    // Simulate processing (will be replaced with actual API call)
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    
+    // Demo result
+    setResult({
+      transcript: "I just had another conversation with my mom and I'm feeling so drained. She keeps asking me for money every week and when I say no she makes me feel so guilty. She says things like 'after everything I've done for you' and 'you're so selfish.' I don't know what to do anymore. I feel like I'm trapped and I can't say no. The new card situation is really stressing me out...",
+      sentimentScore: "72%",
+      sentimentLabel: "Anxious & Conflicted",
+      stressTriggers: [
+        { time: "0:23", trigger: "Mention of 'mom'" },
+        { time: "0:45", trigger: "Discussion of 'money'" },
+        { time: "1:12", trigger: "Guilt phrases detected" },
+        { time: "1:38", trigger: "Elevated stress in voice" },
+      ],
+      keywords: [
+        { word: "mom", count: 12 },
+        { word: "money", count: 8 },
+        { word: "guilty", count: 5 },
+        { word: "card", count: 4 },
+        { word: "trapped", count: 3 },
+      ],
+      summary: "You spoke for " + formatTime(recordingTime) + ". Your tone indicated high anxiety (72%) with peaks when discussing financial requests and guilt-based language. You mentioned 'mom' 12 times, and your stress levels peaked when talking about the 'new card' situation.",
+      followUpQuestion: "When your mother uses guilt to get what she wants, how does that make you feel about yourself? And what do you wish you could say to her that you haven't been able to?",
+    });
+    
+    setIsProcessing(false);
+  };
+
+  const resetRecording = () => {
+    setAudioBlob(null);
+    setResult(null);
+    setRecordingTime(0);
+  };
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar />
+      
+      <main className="flex-1 pt-24 pb-16">
+        <div className="container mx-auto px-4">
+          {/* Header */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-center max-w-2xl mx-auto mb-12"
+          >
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-secondary text-secondary-deep text-sm font-medium mb-4">
+              <Mic className="w-4 h-4" />
+              Vocal Vent
+            </div>
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-4">
+              Speak Your Truth
+            </h1>
+            <p className="text-muted-foreground">
+              Record up to 5 minutes of unstructured audio. Our AI will analyze both 
+              what you say and how you say it, identifying stress triggers and emotional patterns.
+            </p>
+          </motion.div>
+
+          <div className="max-w-2xl mx-auto">
+            {/* Recording Interface */}
+            {!result && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+                className="p-8 rounded-3xl bg-card border border-border/50 shadow-medium"
+              >
+                {/* Waveform Display */}
+                <div className="h-24 flex items-center justify-center gap-1 mb-8">
+                  {waveformBars.map((height, i) => (
+                    <motion.div
+                      key={i}
+                      className={cn(
+                        "w-2 rounded-full",
+                        isRecording && !isPaused ? "bg-primary" : "bg-muted-foreground/30"
+                      )}
+                      animate={{ 
+                        height: `${height * 80}px`,
+                        opacity: isRecording && !isPaused ? 1 : 0.5
+                      }}
+                      transition={{ 
+                        duration: 0.1,
+                        delay: i * 0.02
+                      }}
+                    />
+                  ))}
+                </div>
+
+                {/* Timer */}
+                <div className="text-center mb-8">
+                  <span className="font-mono text-4xl font-bold text-foreground">
+                    {formatTime(recordingTime)}
+                  </span>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    / {formatTime(MAX_RECORDING_TIME)} max
+                  </p>
+                </div>
+
+                {/* Controls */}
+                <div className="flex items-center justify-center gap-4">
+                  {!isRecording && !audioBlob && (
+                    <Button
+                      size="lg"
+                      onClick={startRecording}
+                      className="w-16 h-16 rounded-full shadow-glow"
+                    >
+                      <Mic className="w-6 h-6" />
+                    </Button>
+                  )}
+
+                  {isRecording && (
+                    <>
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        onClick={togglePause}
+                        className="w-14 h-14 rounded-full"
+                      >
+                        {isPaused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
+                      </Button>
+                      <Button
+                        size="lg"
+                        variant="destructive"
+                        onClick={stopRecording}
+                        className="w-16 h-16 rounded-full"
+                      >
+                        <Square className="w-6 h-6" />
+                      </Button>
+                    </>
+                  )}
+
+                  {audioBlob && !isProcessing && (
+                    <>
+                      <Button variant="outline" onClick={resetRecording}>
+                        Record Again
+                      </Button>
+                      <Button onClick={processAudio} className="shadow-glow">
+                        <Upload className="w-4 h-4 mr-2" />
+                        Analyze Recording
+                      </Button>
+                    </>
+                  )}
+
+                  {isProcessing && (
+                    <div className="flex flex-col items-center gap-3">
+                      <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                      <p className="text-muted-foreground">Processing your audio...</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Status */}
+                {isRecording && (
+                  <p className="text-center text-sm text-muted-foreground mt-6">
+                    {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
+                  </p>
+                )}
+              </motion.div>
+            )}
+
+            {/* Results */}
+            <AnimatePresence mode="wait">
+              {result && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  className="space-y-6"
+                >
+                  {/* Summary Card */}
+                  <ResultCard
+                    icon={<User className="w-5 h-5" />}
+                    title="Your Vent Summary"
+                    iconBg="bg-secondary"
+                    iconColor="text-secondary-deep"
+                  >
+                    <p className="text-foreground leading-relaxed">{result.summary}</p>
+                  </ResultCard>
+
+                  {/* Sentiment Analysis */}
+                  <ResultCard
+                    icon={<TrendingUp className="w-5 h-5" />}
+                    title="Emotional Analysis"
+                    iconBg="bg-warning/10"
+                    iconColor="text-warning"
+                  >
+                    <div className="flex items-center gap-4 mb-4">
+                      <div className="text-3xl font-bold text-foreground">{result.sentimentScore}</div>
+                      <div className="px-3 py-1 rounded-full bg-warning/10 text-warning text-sm font-medium">
+                        {result.sentimentLabel}
+                      </div>
+                    </div>
+                    <div className="w-full bg-muted rounded-full h-2">
+                      <div 
+                        className="bg-warning h-2 rounded-full transition-all duration-500"
+                        style={{ width: result.sentimentScore }}
+                      />
+                    </div>
+                  </ResultCard>
+
+                  {/* Stress Triggers */}
+                  <ResultCard
+                    icon={<AlertCircle className="w-5 h-5" />}
+                    title="Stress Triggers Detected"
+                    iconBg="bg-fog-fear/10"
+                    iconColor="text-fog-fear"
+                  >
+                    <div className="space-y-2">
+                      {result.stressTriggers.map((trigger, i) => (
+                        <div key={i} className="flex items-center gap-3 text-sm">
+                          <span className="px-2 py-1 rounded-md bg-muted font-mono text-xs">
+                            {trigger.time}
+                          </span>
+                          <span className="text-muted-foreground">{trigger.trigger}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </ResultCard>
+
+                  {/* Keywords */}
+                  <ResultCard
+                    icon={<Clock className="w-5 h-5" />}
+                    title="Keyword Frequency"
+                    iconBg="bg-primary-soft"
+                    iconColor="text-primary"
+                  >
+                    <div className="flex flex-wrap gap-2">
+                      {result.keywords.map((kw, i) => (
+                        <span
+                          key={i}
+                          className="px-3 py-1 rounded-full bg-muted text-sm"
+                        >
+                          {kw.word} <span className="text-primary font-semibold">×{kw.count}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </ResultCard>
+
+                  {/* Follow-up Question */}
+                  <ResultCard
+                    icon={<Sparkles className="w-5 h-5" />}
+                    title="Let's Go Deeper"
+                    iconBg="bg-fog-guilt/10"
+                    iconColor="text-fog-guilt"
+                  >
+                    <p className="text-foreground leading-relaxed italic">
+                      "{result.followUpQuestion}"
+                    </p>
+                  </ResultCard>
+
+                  {/* Actions */}
+                  <div className="flex justify-center gap-4 pt-4">
+                    <Button variant="outline" onClick={resetRecording}>
+                      Record New Vent
+                    </Button>
+                    <Button asChild>
+                      <a href="/chat">Continue in Chat</a>
+                    </Button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}
+
+function ResultCard({
+  icon,
+  title,
+  iconBg,
+  iconColor,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  iconBg: string;
+  iconColor: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="p-6 rounded-2xl bg-card border border-border/50 shadow-soft"
+    >
+      <div className="flex items-center gap-3 mb-4">
+        <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center", iconBg)}>
+          <span className={iconColor}>{icon}</span>
+        </div>
+        <h3 className="font-display text-lg font-semibold text-foreground">{title}</h3>
+      </div>
+      {children}
+    </motion.div>
+  );
+}
