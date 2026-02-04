@@ -4,23 +4,25 @@ import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Send, Loader2, User, Bot, Sparkles } from "lucide-react";
+import { MessageCircle, Send, Loader2, User, Bot, Sparkles, AlertTriangle, Heart, Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
+import { detectIssues, therapeuticResponses, type DetectedIssue, type IssueCategory } from "@/lib/issueAnalysis";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  detectedIssues?: DetectedIssue[];
 }
 
 const suggestedPrompts = [
   "I can't seem to say no to my family",
-  "My boss makes me feel guilty for taking time off",
   "I feel anxious about setting boundaries",
-  "How do I know if I'm being manipulated?",
-  "I struggle with people-pleasing",
+  "I've been feeling really low lately",
+  "I'm constantly comparing myself to others",
+  "I think I might be burned out",
   "Help me prepare for a difficult conversation",
 ];
 
@@ -29,7 +31,7 @@ export default function AIChat() {
     {
       id: "welcome",
       role: "assistant",
-      content: "Hello, I'm your VoxLibre Resilience Coach. I'm here to help you identify emotional patterns, set healthy boundaries, and provide objective reality checks.\n\nYou can share a situation you're dealing with, ask for help preparing for a difficult conversation, or explore any feelings you'd like to process. Everything here stays private.\n\n**How can I support you today?**",
+      content: "Hello, I'm your VoxLibre Resilience Coach. I'm here to help you identify emotional patterns, set healthy boundaries, and provide support for whatever you're going through.\n\nWhether it's anxiety, relationship struggles, grief, burnout, or feeling stuck—I'm here to listen without judgment.\n\n**What's on your mind today?**",
       timestamp: new Date(),
     },
   ]);
@@ -49,22 +51,26 @@ export default function AIChat() {
     const messageText = text || input.trim();
     if (!messageText || isLoading) return;
 
+    // Detect issues in user message
+    const detectedIssues = detectIssues(messageText);
+
     const userMessage: Message = {
       id: Date.now().toString(),
       role: "user",
       content: messageText,
       timestamp: new Date(),
+      detectedIssues,
     };
 
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setIsLoading(true);
 
-    // Simulate AI response (will be replaced with actual API call)
+    // Simulate AI response
     await new Promise((resolve) => setTimeout(resolve, 1500));
 
-    // Demo response based on input
-    const response = generateDemoResponse(messageText);
+    // Generate contextual response based on detected issues
+    const response = generateTherapeuticResponse(messageText, detectedIssues);
     
     const assistantMessage: Message = {
       id: (Date.now() + 1).toString(),
@@ -236,151 +242,18 @@ export default function AIChat() {
   );
 }
 
-function generateDemoResponse(input: string): string {
-  const lowerInput = input.toLowerCase();
-
-  if (lowerInput.includes("say no") || lowerInput.includes("family")) {
-    return `I hear that you're struggling with saying no to your family. This is incredibly common, especially for those who grew up in environments where their needs came second.
-
-**Let's break this down:**
-
-🔍 **The Reality Check:** Setting boundaries isn't selfish—it's necessary for your wellbeing. When you say "no" to something that harms you, you're saying "yes" to yourself.
-
-⚠️ **FOG Pattern Detected:** The difficulty in saying no often stems from:
-- **Fear** of rejection or conflict
-- **Obligation** based on "family duty" narratives
-- **Guilt** for prioritizing your own needs
-
-📝 **Your Big Age Script:**
-> "I love you, and I need to take care of myself right now. I'm not available for this, but I hope you understand."
-
-🎯 **Actionable Task:** Practice saying "no" to one small thing today—even just declining a phone call. Build that muscle.
-
-**What specific situation with your family is weighing on you most right now?**`;
-  }
-
-  if (lowerInput.includes("boss") || lowerInput.includes("work") || lowerInput.includes("time off")) {
-    return `Work-related guilt is so common, and it's often used as a manipulation tactic by employers, even unintentionally.
-
-**The Reality Check:** Taking time off is part of your employment agreement. It's not a favor—it's your right. A healthy workplace respects boundaries.
-
-⚠️ **FOG Detection:**
-- **Guilt:** Being made to feel "uncommitted" for using your entitled time off
-- **Fear:** Worry about job security for having needs
-- **Obligation:** Pressure to always be "available"
-
-📝 **Your Big Age Script:**
-> "I have time off scheduled and have ensured coverage for my responsibilities. I'll be fully present when I return."
-
-🎯 **Actionable Task:** Document this interaction. If it's a pattern, it's useful to have records.
-
-**How does your boss typically react when you set work boundaries?**`;
-  }
-
-  if (lowerInput.includes("anxious") || lowerInput.includes("anxiety") || lowerInput.includes("boundaries")) {
-    return `Feeling anxious about boundaries is completely normal—especially if you weren't taught that your needs matter.
-
-**Let's ground you first:**
-Take a deep breath. In for 4 counts, hold for 4, out for 6. You're safe right now.
-
-**The Reality Check:** Anxiety before setting a boundary often means that boundary is necessary. The discomfort isn't a sign to stop—it's a sign you're growing.
-
-💡 **Reframe:** "I'm not being difficult. I'm being honest about what I can and cannot do."
-
-📝 **Your Big Age Script (for any situation):**
-> "I understand this might not be the answer you wanted, but this is what works for me."
-
-🎯 **Actionable Task:** Write down one boundary you wish you could set. Just writing it is a first step.
-
-**What boundary feels most urgent to address right now?**`;
-  }
-
-  if (lowerInput.includes("manipulated") || lowerInput.includes("manipulation")) {
-    return `Recognizing manipulation is the first step to freedom. Here are the signs I help people identify:
-
-**The FOG Framework:**
-
-🔴 **Fear-based manipulation:**
-- Threats (subtle or direct)
-- "If you don't... I will..."
-- Creating urgency or panic
-
-🟡 **Obligation-based manipulation:**
-- "After everything I've done for you..."
-- "Family always comes first"
-- Making you responsible for their emotions
-
-🟣 **Guilt-based manipulation:**
-- "I guess I'm just not important to you"
-- Silent treatment or passive aggression
-- Making you feel "too sensitive"
-
-**Other Red Flags:**
-- Moving goalposts (nothing is ever enough)
-- DARVO: Deny, Attack, Reverse Victim and Offender
-- Love-bombing followed by coldness
-
-📝 **Your Reality Check Tool:** When someone makes a request, ask yourself: "If I had no fear of their reaction, would I want to do this?"
-
-**Can you share a specific interaction you'd like me to analyze?**`;
-  }
-
-  if (lowerInput.includes("people-pleasing") || lowerInput.includes("people pleasing")) {
-    return `People-pleasing is often a survival strategy that served you well once—but may be hurting you now.
-
-**The Reality Check:** People-pleasing isn't kindness. It's often:
-- Fear of rejection wearing a "nice" mask
-- A way to control how others see you
-- Self-abandonment in exchange for approval
-
-**Common Patterns:**
-- Saying yes when you mean no
-- Apologizing for things that aren't your fault
-- Feeling responsible for others' emotions
-- Difficulty knowing what YOU actually want
-
-📝 **Your Big Age Script:**
-> "Let me think about that and get back to you."
-(This buys you time to check in with yourself)
-
-🎯 **Actionable Task:** Today, when asked for something, pause for 5 seconds before responding. Notice your genuine first reaction before the "should" kicks in.
-
-**When did you first learn that pleasing others was safer than being yourself?**`;
-  }
-
-  if (lowerInput.includes("conversation") || lowerInput.includes("prepare") || lowerInput.includes("difficult")) {
-    return `I'd love to help you prepare for that difficult conversation. Let's role-play it so you feel confident.
-
-**First, let's set the stage:**
-
-1. **Who** is this conversation with?
-2. **What** do you need to communicate?
-3. **What** response are you most afraid of?
-
-**General Framework for Difficult Conversations:**
-
-📝 **The Script Structure:**
-1. Start with your intention: "I want to talk because our relationship matters to me."
-2. State facts, not accusations: "When [X] happens, I feel [Y]."
-3. Make your request: "I need [specific boundary/change]."
-4. Hold space: Let them respond without rushing to fix their feelings.
-
-💪 **Remember:**
-- You can't control their reaction—only your clarity
-- "No" is a complete sentence
-- You're not responsible for managing their emotions
-
-**Tell me more about this conversation. I'll help you script it.**`;
-  }
-
-  // Default response
-  return `Thank you for sharing that with me. I want to make sure I understand and give you the most helpful response.
+function generateTherapeuticResponse(input: string, issues: DetectedIssue[]): string {
+  // Get conversation history context
+  const hasMultipleMessages = true; // Would check actual message count
+  
+  if (issues.length === 0) {
+    return `Thank you for sharing that with me. I want to make sure I understand and give you the most helpful response.
 
 **Let me reflect back what I'm hearing:** You're dealing with something that's weighing on you, and you're looking for clarity or support.
 
 **A few directions we could go:**
 
-1. 🔍 **FOG Analysis** - Share a specific message or situation, and I'll identify manipulation patterns
+1. 🔍 **Issue Analysis** - Share a specific message or situation, and I'll identify patterns
 2. 💬 **Reality Check** - Tell me what happened, and I'll give you an objective breakdown
 3. 📝 **Script Practice** - I'll help you craft boundary-setting responses
 4. 🧘 **Grounding** - If you're feeling overwhelmed, I can guide you through a calming exercise
@@ -388,4 +261,61 @@ Take a deep breath. In for 4 counts, hold for 4, out for 6. You're safe right no
 **What feels most useful right now?**
 
 And remember: whatever you're feeling is valid. You're taking care of yourself by being here.`;
+  }
+
+  const primaryIssue = issues[0];
+  const response = therapeuticResponses[primaryIssue.category];
+  
+  if (!response) {
+    return generateGenericSupport();
+  }
+
+  // Build a rich, therapeutic response
+  let output = "";
+
+  // Reality Check
+  output += `**🔍 The Reality Check:**\n${response.realityCheck}\n\n`;
+
+  // Show detected patterns
+  if (issues.length > 0) {
+    const severityIcon = primaryIssue.severity === "high" ? "🔴" : primaryIssue.severity === "moderate" ? "🟡" : "🟢";
+    output += `**${severityIcon} What I'm Noticing:**\n`;
+    issues.slice(0, 3).forEach(issue => {
+      output += `- **${issue.label}**: ${issue.description}\n`;
+    });
+    output += "\n";
+  }
+
+  // Therapeutic Insight
+  output += `**💡 A Deeper Look:**\n${response.insight}\n\n`;
+
+  // Big Age Script
+  output += `**📝 Your Script (if you need words):**\n> "${response.script}"\n\n`;
+
+  // Actionable Task
+  output += `**🎯 One Thing You Can Do Right Now:**\n${response.task}\n\n`;
+
+  // Follow-up questions (pick 2)
+  const questions = response.followUp.slice(0, 2);
+  output += `**Questions to consider:**\n`;
+  questions.forEach(q => {
+    output += `- ${q}\n`;
+  });
+
+  output += `\n---\n*I'm here to explore this further whenever you're ready.*`;
+
+  return output;
+}
+
+function generateGenericSupport(): string {
+  return `Thank you for sharing that with me. I can hear that you're working through something important.
+
+**What I notice:** You're reaching out for support, which takes courage. Whatever you're experiencing is valid.
+
+**Let's explore together:**
+- Can you tell me more about what's been happening?
+- When did you first start feeling this way?
+- What would feel like progress to you?
+
+I'm here to listen without judgment and help you find clarity.`;
 }
