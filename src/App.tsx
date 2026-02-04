@@ -7,6 +7,7 @@ import Index from "./pages/Index";
 import FOGAnalyzer from "./pages/FOGAnalyzer";
 import VocalVent from "./pages/VocalVent";
 import AIChat from "./pages/AIChat";
+import Journal from "./pages/Journal";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
@@ -25,6 +26,7 @@ const App = () => (
           <Route path="/analyzer" element={<FOGAnalyzer />} />
           <Route path="/vocal-vent" element={<VocalVent />} />
           <Route path="/chat" element={<AIChat />} />
+          <Route path="/journal" element={<Journal />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
