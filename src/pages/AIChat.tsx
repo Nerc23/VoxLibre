@@ -4,7 +4,7 @@ import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Send, Loader2, User, Bot, Sparkles, AlertTriangle, Heart, Brain } from "lucide-react";
+import { MessageCircle, Send, Loader2, User, Bot, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import { detectIssues, therapeuticResponses, type DetectedIssue, type IssueCategory } from "@/lib/issueAnalysis";
@@ -17,6 +17,13 @@ interface Message {
   detectedIssues?: DetectedIssue[];
 }
 
+interface AnalyzerContext {
+  fromAnalyzer: boolean;
+  originalInput: string;
+  question: string;
+  detectedIssues: DetectedIssue[];
+}
+
 const suggestedPrompts = [
   "I can't seem to say no to my family",
   "I feel anxious about setting boundaries",
@@ -27,17 +34,96 @@ const suggestedPrompts = [
 ];
 
 export default function AIChat() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content: "Hello, I'm your VoxLibre Resilience Coach. I'm here to help you identify emotional patterns, set healthy boundaries, and provide support for whatever you're going through.\n\nWhether it's anxiety, relationship struggles, grief, burnout, or feeling stuck—I'm here to listen without judgment.\n\n**What's on your mind today?**",
-      timestamp: new Date(),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [analyzerContext, setAnalyzerContext] = useState<AnalyzerContext | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Check for context from Issue Analyzer on mount
+  useEffect(() => {
+    const contextStr = sessionStorage.getItem('analyzerContext');
+    if (contextStr) {
+      try {
+        const context: AnalyzerContext = JSON.parse(contextStr);
+        setAnalyzerContext(context);
+        sessionStorage.removeItem('analyzerContext');
+
+        // Create welcome message with context
+        const contextualWelcome: Message = {
+          id: "welcome-context",
+          role: "assistant",
+          content: generateContextualWelcome(context),
+          timestamp: new Date(),
+        };
+        setMessages([contextualWelcome]);
+      } catch (e) {
+        // If parsing fails, use default welcome
+        setMessages([getDefaultWelcome()]);
+      }
+    } else {
+      setMessages([getDefaultWelcome()]);
+    }
+  }, []);
+
+  const getDefaultWelcome = (): Message => ({
+    id: "welcome",
+    role: "assistant",
+    content: "Hello, I'm your VoxLibre Resilience Coach. I'm here to help you identify emotional patterns, set healthy boundaries, and provide support for whatever you're going through.\n\nWhether it's anxiety, relationship struggles, grief, burnout, job search frustration, or feeling stuck—I'm here to listen without judgment.\n\n**What's on your mind today?**",
+    timestamp: new Date(),
+  });
+
+  const generateContextualWelcome = (context: AnalyzerContext): string => {
+    const primaryIssue = context.detectedIssues[0];
+    const issueLabel = primaryIssue?.label || "your situation";
+
+    return `I see you came from the Issue Analyzer with a question about **${issueLabel}**.
+
+**Your question:** "${context.question}"
+
+**Based on your situation:**
+${context.originalInput.substring(0, 200)}${context.originalInput.length > 200 ? '...' : ''}
+
+Let me provide some guidance on this...
+
+---
+
+${generateContextualResponse(context)}
+
+---
+
+**Would you like to explore this further?** Feel free to share more details or ask follow-up questions.`;
+  };
+
+  const generateContextualResponse = (context: AnalyzerContext): string => {
+    const primaryIssue = context.detectedIssues[0];
+    if (!primaryIssue) return "I'm here to help you explore this further. What aspect would you like to dig into?";
+
+    const response = therapeuticResponses[primaryIssue.category];
+    if (!response) return "Let's explore this together. Tell me more about what you're experiencing.";
+
+    // Provide guidance based on the question
+    const question = context.question.toLowerCase();
+    
+    if (question.includes("pattern") || question.includes("how long")) {
+      return `**Understanding Your Patterns:**\n\n${response.insight}\n\n**Something to consider:** Patterns often develop as survival mechanisms. They served a purpose once, even if they no longer serve you now. The fact that you're recognizing them is the first step toward change.`;
+    }
+    
+    if (question.includes("feel") || question.includes("body")) {
+      return `**The Mind-Body Connection:**\n\nYour body often knows things before your conscious mind catches up. The sensations you're experiencing—tension, tightness, heaviness—are your nervous system communicating.\n\n**Grounding Exercise:**\n${response.task}`;
+    }
+    
+    if (question.includes("afraid") || question.includes("worst")) {
+      return `**Facing the Fear:**\n\nOften, naming our worst fears reduces their power over us. The anxiety comes from the unknown, the "what if." When we actually articulate the fear, we can start to problem-solve.\n\n${response.realityCheck}`;
+    }
+
+    if (question.includes("care") || question.includes("yourself")) {
+      return `**Self-Care in Difficult Times:**\n\nWhen we're struggling, self-care often falls to the bottom of the priority list. But that's exactly when it matters most.\n\n**One thing you can do right now:**\n${response.task}`;
+    }
+
+    // Default contextual response
+    return `**Let's Explore This:**\n\n${response.insight}\n\n**A Perspective Shift:**\n${response.realityCheck.split('.').slice(0, 2).join('.')}.`;
+  };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -186,7 +272,7 @@ export default function AIChat() {
           </div>
 
           {/* Suggested Prompts */}
-          {messages.length <= 2 && (
+          {messages.length <= 2 && !analyzerContext && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -243,13 +329,10 @@ export default function AIChat() {
 }
 
 function generateTherapeuticResponse(input: string, issues: DetectedIssue[]): string {
-  // Get conversation history context
-  const hasMultipleMessages = true; // Would check actual message count
-  
   if (issues.length === 0) {
     return `Thank you for sharing that with me. I want to make sure I understand and give you the most helpful response.
 
-**Let me reflect back what I'm hearing:** You're dealing with something that's weighing on you, and you're looking for clarity or support.
+**What I'm hearing:** You're dealing with something that's weighing on you, and you're looking for clarity or support.
 
 **A few directions we could go:**
 

@@ -1,28 +1,62 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { 
   BarChart3, Shield, Mic, MessageCircle, TrendingUp, Calendar, 
-  Target, Award, ArrowRight, Plus
+  Target, Award, ArrowRight, Plus, ArrowLeft, Trash2, CheckCircle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// Type definitions
+interface Activity {
+  id: string;
+  type: "analysis" | "vent" | "chat" | "journal";
+  title: string;
+  date: string;
+  score: number | null;
+  timestamp: Date;
+}
+
+interface Task {
+  id: string;
+  text: string;
+  completed: boolean;
+  createdAt: Date;
+}
+
+interface ProgressMetrics {
+  week: { boundaries: number; patterns: number; selfCare: number; stress: number };
+  month: { boundaries: number; patterns: number; selfCare: number; stress: number };
+  all: { boundaries: number; patterns: number; selfCare: number; stress: number };
+}
+
 // Demo data
-const recentActivity = [
-  { type: "analysis", title: "FOG Analysis: Family Chat", date: "Today, 2:30 PM", score: 85 },
-  { type: "vent", title: "Vocal Vent Session", date: "Yesterday, 8:15 PM", score: 72 },
-  { type: "chat", title: "AI Chat: Setting Boundaries", date: "2 days ago", score: null },
+const allActivities: Activity[] = [
+  { id: "1", type: "analysis", title: "Issue Analysis: Family Chat", date: "Today, 2:30 PM", score: 85, timestamp: new Date() },
+  { id: "2", type: "vent", title: "Vocal Vent Session", date: "Yesterday, 8:15 PM", score: 72, timestamp: new Date(Date.now() - 86400000) },
+  { id: "3", type: "chat", title: "AI Chat: Setting Boundaries", date: "2 days ago", score: null, timestamp: new Date(Date.now() - 172800000) },
+  { id: "4", type: "journal", title: "Journal Entry: Reflection", date: "3 days ago", score: null, timestamp: new Date(Date.now() - 259200000) },
+  { id: "5", type: "analysis", title: "Issue Analysis: Work Email", date: "4 days ago", score: 78, timestamp: new Date(Date.now() - 345600000) },
+  { id: "6", type: "chat", title: "AI Chat: Career Guidance", date: "5 days ago", score: null, timestamp: new Date(Date.now() - 432000000) },
+  { id: "7", type: "vent", title: "Vocal Vent: Job Frustration", date: "1 week ago", score: 65, timestamp: new Date(Date.now() - 604800000) },
+  { id: "8", type: "journal", title: "Journal Entry: Goals", date: "1 week ago", score: null, timestamp: new Date(Date.now() - 691200000) },
 ];
 
-const progressMetrics = [
-  { label: "Boundaries Set", value: 12, target: 20, color: "bg-primary" },
-  { label: "FOG Patterns Identified", value: 28, target: 50, color: "bg-fog-fear" },
-  { label: "Days of Self-Care", value: 7, target: 30, color: "bg-success" },
-  { label: "Stress Recognized", value: 15, target: 25, color: "bg-warning" },
-];
+const progressByTimeframe: ProgressMetrics = {
+  week: { boundaries: 3, patterns: 5, selfCare: 2, stress: 4 },
+  month: { boundaries: 12, patterns: 28, selfCare: 7, stress: 15 },
+  all: { boundaries: 45, patterns: 120, selfCare: 30, stress: 60 },
+};
+
+const targets = {
+  week: { boundaries: 5, patterns: 10, selfCare: 5, stress: 5 },
+  month: { boundaries: 20, patterns: 50, selfCare: 30, stress: 25 },
+  all: { boundaries: 100, patterns: 200, selfCare: 100, stress: 100 },
+};
 
 const achievements = [
   { icon: Shield, label: "First FOG Detection", unlocked: true },
@@ -31,8 +65,230 @@ const achievements = [
   { icon: Award, label: "7-Day Streak", unlocked: false },
 ];
 
+type ViewState = "dashboard" | "all-activity" | "add-task";
+
 export default function Dashboard() {
   const [timeframe, setTimeframe] = useState<"week" | "month" | "all">("week");
+  const [view, setView] = useState<ViewState>("dashboard");
+  const [tasks, setTasks] = useState<Task[]>(() => {
+    const saved = localStorage.getItem("voxlibre_tasks");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      return parsed.map((t: any) => ({ ...t, createdAt: new Date(t.createdAt) }));
+    }
+    return [
+      { id: "1", text: "Save R100 this week", completed: true, createdAt: new Date() },
+      { id: "2", text: "Set one boundary", completed: true, createdAt: new Date() },
+      { id: "3", text: "Apply for 1 job", completed: false, createdAt: new Date() },
+      { id: "4", text: "Practice saying \"no\"", completed: false, createdAt: new Date() },
+    ];
+  });
+  const [newTaskText, setNewTaskText] = useState("");
+
+  useEffect(() => {
+    localStorage.setItem("voxlibre_tasks", JSON.stringify(tasks));
+  }, [tasks]);
+
+  const currentMetrics = progressByTimeframe[timeframe];
+  const currentTargets = targets[timeframe];
+
+  const progressMetrics = [
+    { label: "Boundaries Set", value: currentMetrics.boundaries, target: currentTargets.boundaries, color: "bg-primary" },
+    { label: "Patterns Identified", value: currentMetrics.patterns, target: currentTargets.patterns, color: "bg-fog-fear" },
+    { label: "Days of Self-Care", value: currentMetrics.selfCare, target: currentTargets.selfCare, color: "bg-success" },
+    { label: "Stress Recognized", value: currentMetrics.stress, target: currentTargets.stress, color: "bg-warning" },
+  ];
+
+  const addTask = () => {
+    if (!newTaskText.trim()) return;
+    const newTask: Task = {
+      id: Date.now().toString(),
+      text: newTaskText,
+      completed: false,
+      createdAt: new Date(),
+    };
+    setTasks([...tasks, newTask]);
+    setNewTaskText("");
+  };
+
+  const toggleTask = (id: string) => {
+    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+  };
+
+  const deleteTask = (id: string) => {
+    setTasks(tasks.filter(t => t.id !== id));
+  };
+
+  if (view === "all-activity") {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Navbar />
+        <main className="flex-1 pt-24 pb-16">
+          <div className="container mx-auto px-4 max-w-4xl">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+            >
+              <Button
+                variant="ghost"
+                onClick={() => setView("dashboard")}
+                className="mb-6"
+              >
+                <ArrowLeft className="w-4 h-4 mr-2" />
+                Back to Dashboard
+              </Button>
+
+              <div className="flex items-center gap-3 mb-8">
+                <div className="w-12 h-12 rounded-xl bg-secondary flex items-center justify-center">
+                  <Calendar className="w-6 h-6 text-secondary-deep" />
+                </div>
+                <div>
+                  <h1 className="font-display text-2xl font-bold">All Activity</h1>
+                  <p className="text-muted-foreground">Your complete activity history</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {allActivities.map((activity) => (
+                  <motion.div
+                    key={activity.id}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="flex items-center justify-between p-4 rounded-xl bg-card border border-border/50 hover:border-border transition-colors"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className={cn(
+                        "w-10 h-10 rounded-lg flex items-center justify-center",
+                        activity.type === "analysis" ? "bg-primary-soft text-primary" :
+                        activity.type === "vent" ? "bg-secondary text-secondary-deep" :
+                        activity.type === "journal" ? "bg-fog-guilt/10 text-fog-guilt" :
+                        "bg-accent text-accent-foreground"
+                      )}>
+                        {activity.type === "analysis" ? <Shield className="w-5 h-5" /> :
+                         activity.type === "vent" ? <Mic className="w-5 h-5" /> :
+                         activity.type === "journal" ? <Calendar className="w-5 h-5" /> :
+                         <MessageCircle className="w-5 h-5" />}
+                      </div>
+                      <div>
+                        <p className="font-medium text-foreground">{activity.title}</p>
+                        <p className="text-sm text-muted-foreground">{activity.date}</p>
+                      </div>
+                    </div>
+                    {activity.score && (
+                      <span className="text-lg font-semibold text-primary">{activity.score}%</span>
+                    )}
+                  </motion.div>
+                ))}
+              </div>
+            </motion.div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (view === "add-task") {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Navbar />
+        <main className="flex-1 pt-24 pb-16">
+          <div className="container mx-auto px-4 max-w-2xl">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+            >
+              <Button
+                variant="ghost"
+                onClick={() => setView("dashboard")}
+                className="mb-6"
+              >
+                <ArrowLeft className="w-4 h-4 mr-2" />
+                Back to Dashboard
+              </Button>
+
+              <div className="flex items-center gap-3 mb-8">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center">
+                  <Target className="w-6 h-6 text-primary" />
+                </div>
+                <div>
+                  <h1 className="font-display text-2xl font-bold">Freedom Roadmap</h1>
+                  <p className="text-muted-foreground">Manage your tasks toward independence</p>
+                </div>
+              </div>
+
+              {/* Add New Task */}
+              <div className="p-6 rounded-2xl bg-card border border-border/50 mb-6">
+                <h2 className="font-display text-lg font-semibold mb-4">Add New Task</h2>
+                <div className="flex gap-3">
+                  <Input
+                    value={newTaskText}
+                    onChange={(e) => setNewTaskText(e.target.value)}
+                    placeholder="Enter a new task..."
+                    onKeyDown={(e) => e.key === "Enter" && addTask()}
+                    className="flex-1"
+                  />
+                  <Button onClick={addTask} disabled={!newTaskText.trim()}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Task
+                  </Button>
+                </div>
+              </div>
+
+              {/* Task List */}
+              <div className="p-6 rounded-2xl bg-card border border-border/50">
+                <h2 className="font-display text-lg font-semibold mb-4">Your Tasks</h2>
+                <div className="space-y-3">
+                  <AnimatePresence>
+                    {tasks.map((task) => (
+                      <motion.div
+                        key={task.id}
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="flex items-center gap-3 p-3 rounded-xl bg-muted/50 group"
+                      >
+                        <button
+                          onClick={() => toggleTask(task.id)}
+                          className={cn(
+                            "w-6 h-6 rounded-full flex items-center justify-center border-2 transition-all",
+                            task.completed
+                              ? "bg-success border-success"
+                              : "border-muted-foreground/30 hover:border-primary"
+                          )}
+                        >
+                          {task.completed && <CheckCircle className="w-4 h-4 text-success-foreground" />}
+                        </button>
+                        <span className={cn(
+                          "flex-1 text-sm",
+                          task.completed && "line-through text-muted-foreground"
+                        )}>
+                          {task.text}
+                        </span>
+                        <button
+                          onClick={() => deleteTask(task.id)}
+                          className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-destructive/10 rounded"
+                        >
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </button>
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
+                </div>
+
+                {tasks.length === 0 && (
+                  <p className="text-center text-muted-foreground py-8">
+                    No tasks yet. Add your first task above!
+                  </p>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -131,7 +387,7 @@ export default function Dashboard() {
                       <div className="w-full bg-muted rounded-full h-2">
                         <div
                           className={cn("h-2 rounded-full transition-all duration-500", metric.color)}
-                          style={{ width: `${(metric.value / metric.target) * 100}%` }}
+                          style={{ width: `${Math.min(100, (metric.value / metric.target) * 100)}%` }}
                         />
                       </div>
                     </div>
@@ -154,7 +410,7 @@ export default function Dashboard() {
                 </div>
 
                 <div className="space-y-3">
-                  {recentActivity.map((activity, i) => (
+                  {allActivities.slice(0, 3).map((activity, i) => (
                     <div
                       key={i}
                       className="flex items-center justify-between p-3 rounded-xl bg-muted/50 hover:bg-muted transition-colors"
@@ -182,7 +438,11 @@ export default function Dashboard() {
                   ))}
                 </div>
 
-                <Button variant="ghost" className="w-full mt-4 text-muted-foreground">
+                <Button 
+                  variant="ghost" 
+                  className="w-full mt-4 text-muted-foreground"
+                  onClick={() => setView("all-activity")}
+                >
                   View All Activity
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
@@ -239,29 +499,33 @@ export default function Dashboard() {
                 </p>
                 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-sm">
-                    <div className="w-5 h-5 rounded-full bg-success flex items-center justify-center">
-                      <Check className="w-3 h-3 text-success-foreground" />
+                  {tasks.slice(0, 4).map((task) => (
+                    <div 
+                      key={task.id} 
+                      className="flex items-center gap-2 text-sm cursor-pointer"
+                      onClick={() => toggleTask(task.id)}
+                    >
+                      <div className={cn(
+                        "w-5 h-5 rounded-full flex items-center justify-center transition-colors",
+                        task.completed ? "bg-success" : "border-2 border-muted-foreground/30"
+                      )}>
+                        {task.completed && <Check className="w-3 h-3 text-success-foreground" />}
+                      </div>
+                      <span className={cn(
+                        task.completed && "line-through text-muted-foreground"
+                      )}>
+                        {task.text}
+                      </span>
                     </div>
-                    <span className="line-through text-muted-foreground">Save R100 this week</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <div className="w-5 h-5 rounded-full bg-success flex items-center justify-center">
-                      <Check className="w-3 h-3 text-success-foreground" />
-                    </div>
-                    <span className="line-through text-muted-foreground">Set one boundary</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <div className="w-5 h-5 rounded-full border-2 border-muted-foreground/30" />
-                    <span className="text-foreground">Apply for 1 job</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <div className="w-5 h-5 rounded-full border-2 border-muted-foreground/30" />
-                    <span className="text-foreground">Practice saying "no"</span>
-                  </div>
+                  ))}
                 </div>
 
-                <Button variant="outline" size="sm" className="w-full mt-4">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="w-full mt-4"
+                  onClick={() => setView("add-task")}
+                >
                   <Plus className="w-4 h-4 mr-2" />
                   Add Task
                 </Button>
