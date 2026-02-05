@@ -3,7 +3,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, Square, Play, Pause, Upload, Loader2, Clock, AlertCircle, TrendingUp, User, Sparkles } from "lucide-react";
+import { Mic, Square, Play, Pause, Upload, Loader2, Clock, AlertCircle, TrendingUp, User, Sparkles, Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface VocalVentResult {
@@ -24,6 +24,7 @@ export default function VocalVent() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<VocalVentResult | null>(null);
   const [waveformBars, setWaveformBars] = useState<number[]>(Array(20).fill(0.3));
+  const [micPermission, setMicPermission] = useState<"prompt" | "granted" | "denied">("prompt");
   
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -34,15 +35,38 @@ export default function VocalVent() {
   const MAX_RECORDING_TIME = 300; // 5 minutes in seconds
 
   useEffect(() => {
+    // Check initial permission status
+    navigator.permissions?.query({ name: 'microphone' as PermissionName }).then((result) => {
+      setMicPermission(result.state as "prompt" | "granted" | "denied");
+      result.onchange = () => {
+        setMicPermission(result.state as "prompt" | "granted" | "denied");
+      };
+    }).catch(() => {
+      // Permissions API not supported, will check on first use
+    });
+
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     };
   }, []);
 
+  const requestMicrophonePermission = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach(track => track.stop());
+      setMicPermission("granted");
+      return true;
+    } catch (error) {
+      setMicPermission("denied");
+      return false;
+    }
+  };
+
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setMicPermission("granted");
       
       // Set up audio analyzer for waveform
       const audioContext = new AudioContext();
@@ -100,7 +124,7 @@ export default function VocalVent() {
 
     } catch (error) {
       console.error("Error accessing microphone:", error);
-      alert("Could not access microphone. Please ensure you have granted permission.");
+      setMicPermission("denied");
     }
   };
 
@@ -198,6 +222,21 @@ export default function VocalVent() {
           </motion.div>
 
           <div className="max-w-2xl mx-auto">
+            {/* Microphone Permission Request */}
+            {micPermission === "denied" && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-center mb-6"
+              >
+                <AlertCircle className="w-8 h-8 text-destructive mx-auto mb-2" />
+                <p className="text-sm text-destructive font-medium">Microphone Access Denied</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Please enable microphone access in your browser settings to use Vocal Vent.
+                </p>
+              </motion.div>
+            )}
+
             {/* Recording Interface */}
             {!result && (
               <motion.div
@@ -243,6 +282,7 @@ export default function VocalVent() {
                     <Button
                       size="lg"
                       onClick={startRecording}
+                      disabled={micPermission === "denied"}
                       className="w-16 h-16 rounded-full shadow-glow"
                     >
                       <Mic className="w-6 h-6" />
@@ -294,6 +334,13 @@ export default function VocalVent() {
                 {isRecording && (
                   <p className="text-center text-sm text-muted-foreground mt-6">
                     {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
+                  </p>
+                )}
+
+                {/* Permission prompt */}
+                {micPermission === "prompt" && !isRecording && !audioBlob && (
+                  <p className="text-center text-xs text-muted-foreground mt-6">
+                    Click the microphone button to grant access and start recording
                   </p>
                 )}
               </motion.div>
@@ -401,6 +448,30 @@ export default function VocalVent() {
                 </motion.div>
               )}
             </AnimatePresence>
+
+            {/* Crisis Helpline */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.3 }}
+              className="mt-12 p-4 rounded-xl bg-muted/50 text-center"
+            >
+              <p className="text-sm text-muted-foreground">
+                If you're in crisis, please contact a mental health professional or crisis helpline in your area.
+              </p>
+              <div className="mt-3 p-3 rounded-lg bg-card border border-border/50">
+                <div className="flex items-center justify-center gap-2 text-sm font-medium text-foreground">
+                  <Phone className="w-4 h-4 text-primary" />
+                  South African Depression and Anxiety Group (SADAG)
+                </div>
+                <p className="text-sm text-muted-foreground mt-1">
+                  24hr Helpline: <a href="tel:0800567567" className="text-primary hover:underline font-medium">0800 567 567</a>
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  SMS: 31393 | Website: <a href="https://www.sadag.org" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">www.sadag.org</a>
+                </p>
+              </div>
+            </motion.div>
           </div>
         </div>
       </main>

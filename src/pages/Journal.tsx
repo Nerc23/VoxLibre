@@ -8,7 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   BookOpen, Plus, Lock, Eye, Brain, Share2, Trash2, 
-  ChevronLeft, Calendar, Save, Sparkles, X, AlertTriangle
+  ChevronLeft, Calendar, Save, Sparkles, X, AlertTriangle,
+  Mail, MessageCircle as WhatsAppIcon, Copy, Check
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { detectIssues, therapeuticResponses, type DetectedIssue } from "@/lib/issueAnalysis";
@@ -50,6 +51,8 @@ export default function Journal() {
   const [editShared, setEditShared] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [showShareOptions, setShowShareOptions] = useState(false);
+  const [copiedToClipboard, setCopiedToClipboard] = useState(false);
 
   useEffect(() => {
     localStorage.setItem("voxlibre_journal", JSON.stringify(entries));
@@ -72,6 +75,7 @@ export default function Journal() {
     setEditShared(false);
     setIsEditing(true);
     setShowAnalysis(false);
+    setShowShareOptions(false);
   };
 
   const openEntry = (entry: JournalEntry) => {
@@ -82,6 +86,7 @@ export default function Journal() {
     setEditShared(entry.isShared);
     setIsEditing(false);
     setShowAnalysis(false);
+    setShowShareOptions(false);
   };
 
   const saveEntry = () => {
@@ -105,6 +110,11 @@ export default function Journal() {
     
     setSelectedEntry(updatedEntry);
     setIsEditing(false);
+    
+    // Show share options if sharing is enabled
+    if (editShared) {
+      setShowShareOptions(true);
+    }
   };
 
   const deleteEntry = (id: string) => {
@@ -143,6 +153,29 @@ export default function Journal() {
     setSelectedEntry(updatedEntry);
     setShowAnalysis(true);
     setIsAnalyzing(false);
+  };
+
+  const shareViaWhatsApp = () => {
+    if (!selectedEntry) return;
+    const text = `*${selectedEntry.title || "Journal Entry"}*\n\n${selectedEntry.content}`;
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank");
+  };
+
+  const shareViaEmail = () => {
+    if (!selectedEntry) return;
+    const subject = encodeURIComponent(selectedEntry.title || "Journal Entry");
+    const body = encodeURIComponent(selectedEntry.content);
+    const url = `mailto:?subject=${subject}&body=${body}`;
+    window.open(url, "_blank");
+  };
+
+  const copyToClipboard = async () => {
+    if (!selectedEntry) return;
+    const text = `${selectedEntry.title || "Journal Entry"}\n\n${selectedEntry.content}`;
+    await navigator.clipboard.writeText(text);
+    setCopiedToClipboard(true);
+    setTimeout(() => setCopiedToClipboard(false), 2000);
   };
 
   const getSeverityColor = (severity: string) => {
@@ -337,7 +370,7 @@ export default function Journal() {
                                 <div>
                                   <p className="text-sm font-medium">Share with Others</p>
                                   <p className="text-xs text-muted-foreground">
-                                    Make this entry visible to others
+                                    Enable sharing options for this entry
                                   </p>
                                 </div>
                               </div>
@@ -365,6 +398,54 @@ export default function Journal() {
                           <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap">
                             {selectedEntry.content || "No content yet."}
                           </div>
+
+                          {/* Share Options */}
+                          {selectedEntry.isShared && (
+                            <div className="mt-6 pt-4 border-t border-border/50">
+                              <div className="flex items-center gap-2 mb-3">
+                                <Share2 className="w-4 h-4 text-secondary-deep" />
+                                <span className="text-sm font-medium">Share this entry</span>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={shareViaWhatsApp}
+                                  className="gap-2"
+                                >
+                                  <WhatsAppIcon className="w-4 h-4 text-green-600" />
+                                  WhatsApp
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={shareViaEmail}
+                                  className="gap-2"
+                                >
+                                  <Mail className="w-4 h-4 text-blue-600" />
+                                  Email
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={copyToClipboard}
+                                  className="gap-2"
+                                >
+                                  {copiedToClipboard ? (
+                                    <>
+                                      <Check className="w-4 h-4 text-success" />
+                                      Copied!
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-4 h-4" />
+                                      Copy
+                                    </>
+                                  )}
+                                </Button>
+                              </div>
+                            </div>
+                          )}
 
                           {/* Analysis Section */}
                           {selectedEntry.allowAIAnalysis && (
@@ -467,7 +548,7 @@ export default function Journal() {
                               {selectedEntry.isShared ? (
                                 <>
                                   <Eye className="w-3 h-3" />
-                                  Shared
+                                  Sharing Enabled
                                 </>
                               ) : (
                                 <>
@@ -519,7 +600,7 @@ export default function Journal() {
                         <Share2 className="w-5 h-5 text-primary mb-2" />
                         <h3 className="font-medium text-sm">Selective Sharing</h3>
                         <p className="text-xs text-muted-foreground mt-1">
-                          Share specific entries with others when you're ready.
+                          Share via WhatsApp, email, or copy when you're ready.
                         </p>
                       </div>
                     </div>
