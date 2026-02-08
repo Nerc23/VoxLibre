@@ -4,24 +4,24 @@ import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Send, Loader2, User, Bot, Sparkles } from "lucide-react";
+import { MessageCircle, Send, Loader2, User, Bot, Sparkles, Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
-import { detectIssues, therapeuticResponses, type DetectedIssue, type IssueCategory } from "@/lib/issueAnalysis";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
-  detectedIssues?: DetectedIssue[];
 }
 
 interface AnalyzerContext {
   fromAnalyzer: boolean;
   originalInput: string;
   question: string;
-  detectedIssues: DetectedIssue[];
+  detectedIssues: any[];
 }
 
 const suggestedPrompts = [
@@ -58,7 +58,6 @@ export default function AIChat() {
         };
         setMessages([contextualWelcome]);
       } catch (e) {
-        // If parsing fails, use default welcome
         setMessages([getDefaultWelcome()]);
       }
     } else {
@@ -84,45 +83,7 @@ export default function AIChat() {
 **Based on your situation:**
 ${context.originalInput.substring(0, 200)}${context.originalInput.length > 200 ? '...' : ''}
 
-Let me provide some guidance on this...
-
----
-
-${generateContextualResponse(context)}
-
----
-
-**Would you like to explore this further?** Feel free to share more details or ask follow-up questions.`;
-  };
-
-  const generateContextualResponse = (context: AnalyzerContext): string => {
-    const primaryIssue = context.detectedIssues[0];
-    if (!primaryIssue) return "I'm here to help you explore this further. What aspect would you like to dig into?";
-
-    const response = therapeuticResponses[primaryIssue.category];
-    if (!response) return "Let's explore this together. Tell me more about what you're experiencing.";
-
-    // Provide guidance based on the question
-    const question = context.question.toLowerCase();
-    
-    if (question.includes("pattern") || question.includes("how long")) {
-      return `**Understanding Your Patterns:**\n\n${response.insight}\n\n**Something to consider:** Patterns often develop as survival mechanisms. They served a purpose once, even if they no longer serve you now. The fact that you're recognizing them is the first step toward change.`;
-    }
-    
-    if (question.includes("feel") || question.includes("body")) {
-      return `**The Mind-Body Connection:**\n\nYour body often knows things before your conscious mind catches up. The sensations you're experiencing—tension, tightness, heaviness—are your nervous system communicating.\n\n**Grounding Exercise:**\n${response.task}`;
-    }
-    
-    if (question.includes("afraid") || question.includes("worst")) {
-      return `**Facing the Fear:**\n\nOften, naming our worst fears reduces their power over us. The anxiety comes from the unknown, the "what if." When we actually articulate the fear, we can start to problem-solve.\n\n${response.realityCheck}`;
-    }
-
-    if (question.includes("care") || question.includes("yourself")) {
-      return `**Self-Care in Difficult Times:**\n\nWhen we're struggling, self-care often falls to the bottom of the priority list. But that's exactly when it matters most.\n\n**One thing you can do right now:**\n${response.task}`;
-    }
-
-    // Default contextual response
-    return `**Let's Explore This:**\n\n${response.insight}\n\n**A Perspective Shift:**\n${response.realityCheck.split('.').slice(0, 2).join('.')}.`;
+Let me provide some guidance. Feel free to share more details or ask follow-up questions.`;
   };
 
   const scrollToBottom = () => {
@@ -137,35 +98,58 @@ ${generateContextualResponse(context)}
     const messageText = text || input.trim();
     if (!messageText || isLoading) return;
 
-    // Detect issues in user message
-    const detectedIssues = detectIssues(messageText);
-
     const userMessage: Message = {
       id: Date.now().toString(),
       role: "user",
       content: messageText,
       timestamp: new Date(),
-      detectedIssues,
     };
 
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setIsLoading(true);
 
-    // Simulate AI response
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      // Build conversation history for API
+      const conversationHistory = messages
+        .filter(m => m.id !== "welcome" && m.id !== "welcome-context")
+        .map(m => ({
+          role: m.role,
+          content: m.content
+        }));
+      
+      conversationHistory.push({ role: "user", content: messageText });
 
-    // Generate contextual response based on detected issues
-    const response = generateTherapeuticResponse(messageText, detectedIssues);
-    
-    const assistantMessage: Message = {
-      id: (Date.now() + 1).toString(),
-      role: "assistant",
-      content: response,
-      timestamp: new Date(),
-    };
+      const { data, error } = await supabase.functions.invoke("ai-therapy-chat", {
+        body: { messages: conversationHistory }
+      });
 
-    setMessages((prev) => [...prev, assistantMessage]);
+      if (error) {
+        throw error;
+      }
+
+      const assistantMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: data?.message || "I'm here to listen. Could you tell me more about what you're experiencing?",
+        timestamp: new Date(),
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch (error) {
+      console.error("Error sending message:", error);
+      toast.error("Failed to get a response. Please try again.");
+      
+      // Fallback response
+      const fallbackMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: "I apologize, but I'm having trouble connecting right now. Please try again in a moment. Remember, if you're in crisis, please contact SADAG at 0800 567 567.",
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, fallbackMessage]);
+    }
+
     setIsLoading(false);
   };
 
@@ -318,87 +302,18 @@ ${generateContextualResponse(context)}
                 )}
               </Button>
             </div>
-            <p className="text-[10px] text-muted-foreground text-center mt-2">
-              VoxLibre provides supportive guidance but is not a replacement for professional therapy.
-            </p>
+            <div className="flex items-center justify-between mt-2">
+              <p className="text-[10px] text-muted-foreground">
+                VoxLibre provides supportive guidance but is not a replacement for professional therapy.
+              </p>
+              <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                <Phone className="w-3 h-3" />
+                SADAG: 0800 567 567
+              </div>
+            </div>
           </div>
         </div>
       </main>
     </div>
   );
-}
-
-function generateTherapeuticResponse(input: string, issues: DetectedIssue[]): string {
-  if (issues.length === 0) {
-    return `Thank you for sharing that with me. I want to make sure I understand and give you the most helpful response.
-
-**What I'm hearing:** You're dealing with something that's weighing on you, and you're looking for clarity or support.
-
-**A few directions we could go:**
-
-1. 🔍 **Issue Analysis** - Share a specific message or situation, and I'll identify patterns
-2. 💬 **Reality Check** - Tell me what happened, and I'll give you an objective breakdown
-3. 📝 **Script Practice** - I'll help you craft boundary-setting responses
-4. 🧘 **Grounding** - If you're feeling overwhelmed, I can guide you through a calming exercise
-
-**What feels most useful right now?**
-
-And remember: whatever you're feeling is valid. You're taking care of yourself by being here.`;
-  }
-
-  const primaryIssue = issues[0];
-  const response = therapeuticResponses[primaryIssue.category];
-  
-  if (!response) {
-    return generateGenericSupport();
-  }
-
-  // Build a rich, therapeutic response
-  let output = "";
-
-  // Reality Check
-  output += `**🔍 The Reality Check:**\n${response.realityCheck}\n\n`;
-
-  // Show detected patterns
-  if (issues.length > 0) {
-    const severityIcon = primaryIssue.severity === "high" ? "🔴" : primaryIssue.severity === "moderate" ? "🟡" : "🟢";
-    output += `**${severityIcon} What I'm Noticing:**\n`;
-    issues.slice(0, 3).forEach(issue => {
-      output += `- **${issue.label}**: ${issue.description}\n`;
-    });
-    output += "\n";
-  }
-
-  // Therapeutic Insight
-  output += `**💡 A Deeper Look:**\n${response.insight}\n\n`;
-
-  // Big Age Script
-  output += `**📝 Your Script (if you need words):**\n> "${response.script}"\n\n`;
-
-  // Actionable Task
-  output += `**🎯 One Thing You Can Do Right Now:**\n${response.task}\n\n`;
-
-  // Follow-up questions (pick 2)
-  const questions = response.followUp.slice(0, 2);
-  output += `**Questions to consider:**\n`;
-  questions.forEach(q => {
-    output += `- ${q}\n`;
-  });
-
-  output += `\n---\n*I'm here to explore this further whenever you're ready.*`;
-
-  return output;
-}
-
-function generateGenericSupport(): string {
-  return `Thank you for sharing that with me. I can hear that you're working through something important.
-
-**What I notice:** You're reaching out for support, which takes courage. Whatever you're experiencing is valid.
-
-**Let's explore together:**
-- Can you tell me more about what's been happening?
-- When did you first start feeling this way?
-- What would feel like progress to you?
-
-I'm here to listen without judgment and help you find clarity.`;
 }

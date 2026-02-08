@@ -1,1 +1,13 @@
 project_id = "bjsdoqyackdbgytqjrrm"
+
+[functions.analyze-issue]
+verify_jwt = false
+
+[functions.analyze-journal]
+verify_jwt = false
+
+[functions.ai-therapy-chat]
+verify_jwt = false
+
+[functions.analyze-vocal-vent]
+verify_jwt = false

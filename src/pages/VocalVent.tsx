@@ -3,16 +3,20 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, Square, Play, Pause, Upload, Loader2, Clock, AlertCircle, TrendingUp, User, Sparkles, Phone } from "lucide-react";
+import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 interface VocalVentResult {
-  transcript: string;
-  sentimentScore: string;
-  sentimentLabel: string;
-  stressTriggers: { time: string; trigger: string }[];
-  keywords: { word: string; count: number }[];
   summary: string;
+  primaryIssue: string;
+  emotionalTone: string;
+  stressTriggers: { topic: string; intensity: string }[];
+  realityCheck: string;
+  deeperInsight: string;
+  script: string;
+  actionableTask: string;
   followUpQuestion: string;
 }
 
@@ -20,21 +24,28 @@ export default function VocalVent() {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [transcript, setTranscript] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<VocalVentResult | null>(null);
   const [waveformBars, setWaveformBars] = useState<number[]>(Array(20).fill(0.3));
   const [micPermission, setMicPermission] = useState<"prompt" | "granted" | "denied">("prompt");
+  const [speechSupported, setSpeechSupported] = useState(true);
   
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const recognitionRef = useRef<any>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animationFrameRef = useRef<number | null>(null);
 
   const MAX_RECORDING_TIME = 300; // 5 minutes in seconds
 
   useEffect(() => {
+    // Check for Speech Recognition support
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setSpeechSupported(false);
+    }
+
     // Check initial permission status
     navigator.permissions?.query({ name: 'microphone' as PermissionName }).then((result) => {
       setMicPermission(result.state as "prompt" | "granted" | "denied");
@@ -48,24 +59,18 @@ export default function VocalVent() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      if (recognitionRef.current) recognitionRef.current.stop();
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      }
     };
   }, []);
 
-  const requestMicrophonePermission = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach(track => track.stop());
-      setMicPermission("granted");
-      return true;
-    } catch (error) {
-      setMicPermission("denied");
-      return false;
-    }
-  };
-
   const startRecording = async () => {
     try {
+      // Get microphone access for visualization
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
       setMicPermission("granted");
       
       // Set up audio analyzer for waveform
@@ -76,25 +81,57 @@ export default function VocalVent() {
       source.connect(analyser);
       analyserRef.current = analyser;
 
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      chunksRef.current = [];
+      // Set up Speech Recognition
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        toast.error("Speech recognition is not supported in your browser");
+        return;
+      }
 
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          chunksRef.current.push(e.data);
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      let finalTranscript = "";
+
+      recognition.onresult = (event) => {
+        let interimTranscript = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcript + " ";
+          } else {
+            interimTranscript += transcript;
+          }
+        }
+        setTranscript(finalTranscript + interimTranscript);
+      };
+
+      recognition.onerror = (event) => {
+        console.error("Speech recognition error:", event.error);
+        if (event.error === "not-allowed") {
+          setMicPermission("denied");
         }
       };
 
-      mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        setAudioBlob(blob);
-        stream.getTracks().forEach((track) => track.stop());
+      recognition.onend = () => {
+        // Restart if still recording
+        if (isRecording && !isPaused && recordingTime < MAX_RECORDING_TIME) {
+          try {
+            recognition.start();
+          } catch (e) {
+            // Already started
+          }
+        }
       };
 
-      mediaRecorder.start(100);
+      recognitionRef.current = recognition;
+      recognition.start();
+
       setIsRecording(true);
       setIsPaused(false);
+      setTranscript("");
 
       // Start timer
       timerRef.current = setInterval(() => {
@@ -125,67 +162,80 @@ export default function VocalVent() {
     } catch (error) {
       console.error("Error accessing microphone:", error);
       setMicPermission("denied");
+      toast.error("Unable to access microphone. Please check your browser permissions.");
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      setIsPaused(false);
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-      setWaveformBars(Array(20).fill(0.3));
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
     }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+    }
+    setIsRecording(false);
+    setIsPaused(false);
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+    setWaveformBars(Array(20).fill(0.3));
   };
 
   const togglePause = () => {
-    if (mediaRecorderRef.current) {
-      if (isPaused) {
-        mediaRecorderRef.current.resume();
-        setIsPaused(false);
-      } else {
-        mediaRecorderRef.current.pause();
-        setIsPaused(true);
-      }
+    if (isPaused) {
+      recognitionRef.current?.start();
+      setIsPaused(false);
+    } else {
+      recognitionRef.current?.stop();
+      setIsPaused(true);
     }
   };
 
-  const processAudio = async () => {
-    if (!audioBlob) return;
+  const processTranscript = async () => {
+    if (!transcript.trim()) {
+      toast.error("No speech detected. Please try recording again.");
+      return;
+    }
     
     setIsProcessing(true);
     
-    // Simulate processing (will be replaced with actual API call)
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    
-    // Demo result
-    setResult({
-      transcript: "I just had another conversation with my mom and I'm feeling so drained. She keeps asking me for money every week and when I say no she makes me feel so guilty. She says things like 'after everything I've done for you' and 'you're so selfish.' I don't know what to do anymore. I feel like I'm trapped and I can't say no. The new card situation is really stressing me out...",
-      sentimentScore: "72%",
-      sentimentLabel: "Anxious & Conflicted",
-      stressTriggers: [
-        { time: "0:23", trigger: "Mention of 'mom'" },
-        { time: "0:45", trigger: "Discussion of 'money'" },
-        { time: "1:12", trigger: "Guilt phrases detected" },
-        { time: "1:38", trigger: "Elevated stress in voice" },
-      ],
-      keywords: [
-        { word: "mom", count: 12 },
-        { word: "money", count: 8 },
-        { word: "guilty", count: 5 },
-        { word: "card", count: 4 },
-        { word: "trapped", count: 3 },
-      ],
-      summary: "You spoke for " + formatTime(recordingTime) + ". Your tone indicated high anxiety (72%) with peaks when discussing financial requests and guilt-based language. You mentioned 'mom' 12 times, and your stress levels peaked when talking about the 'new card' situation.",
-      followUpQuestion: "When your mother uses guilt to get what she wants, how does that make you feel about yourself? And what do you wish you could say to her that you haven't been able to?",
-    });
+    try {
+      const { data, error } = await supabase.functions.invoke("analyze-vocal-vent", {
+        body: { 
+          transcript: transcript.trim(),
+          durationSeconds: recordingTime
+        }
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      if (data?.success && data?.analysis) {
+        const analysis = data.analysis;
+        setResult({
+          summary: analysis.summary || `You spoke for ${formatTime(recordingTime)} about what's on your mind.`,
+          primaryIssue: analysis.primaryIssue || "general concern",
+          emotionalTone: analysis.emotionalTone || "Processing",
+          stressTriggers: analysis.stressTriggers || [],
+          realityCheck: analysis.realityCheck || "Your feelings are valid and deserve attention.",
+          deeperInsight: analysis.deeperInsight || "Taking time to express yourself vocally is a powerful form of self-care.",
+          script: analysis.script || "I'm allowed to feel what I'm feeling. My emotions are valid.",
+          actionableTask: analysis.actionableTask || "Take a few deep breaths and acknowledge what you've expressed.",
+          followUpQuestion: analysis.followUpQuestion || "What would feel like a small step forward from here?",
+        });
+      } else {
+        throw new Error("Invalid response from analysis");
+      }
+    } catch (error) {
+      console.error("Error analyzing:", error);
+      toast.error("Failed to analyze your recording. Please try again.");
+    }
     
     setIsProcessing(false);
   };
 
   const resetRecording = () => {
-    setAudioBlob(null);
+    setTranscript("");
     setResult(null);
     setRecordingTime(0);
   };
@@ -195,6 +245,24 @@ export default function VocalVent() {
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
+
+  if (!speechSupported) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Navbar />
+        <main className="flex-1 pt-24 pb-16 flex items-center justify-center">
+          <div className="text-center p-8">
+            <AlertCircle className="w-16 h-16 text-warning mx-auto mb-4" />
+            <h1 className="text-2xl font-bold mb-2">Browser Not Supported</h1>
+            <p className="text-muted-foreground">
+              Your browser doesn't support speech recognition. Please try Chrome, Edge, or Safari.
+            </p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -216,8 +284,8 @@ export default function VocalVent() {
               Speak Your Truth
             </h1>
             <p className="text-muted-foreground">
-              Record up to 5 minutes of unstructured audio. Our AI will analyze both 
-              what you say and how you say it, identifying stress triggers and emotional patterns.
+              Record up to 5 minutes. Speak freely about what's on your mind—career frustrations, 
+              relationship issues, anxiety, or anything else. Our AI will analyze and provide support.
             </p>
           </motion.div>
 
@@ -276,9 +344,18 @@ export default function VocalVent() {
                   </p>
                 </div>
 
+                {/* Live Transcript Preview */}
+                {transcript && (
+                  <div className="mb-6 p-4 rounded-xl bg-muted/50 max-h-32 overflow-y-auto">
+                    <p className="text-sm text-muted-foreground">
+                      {transcript}
+                    </p>
+                  </div>
+                )}
+
                 {/* Controls */}
                 <div className="flex items-center justify-center gap-4">
-                  {!isRecording && !audioBlob && (
+                  {!isRecording && !transcript && (
                     <Button
                       size="lg"
                       onClick={startRecording}
@@ -310,12 +387,12 @@ export default function VocalVent() {
                     </>
                   )}
 
-                  {audioBlob && !isProcessing && (
+                  {transcript && !isRecording && !isProcessing && (
                     <>
                       <Button variant="outline" onClick={resetRecording}>
                         Record Again
                       </Button>
-                      <Button onClick={processAudio} className="shadow-glow">
+                      <Button onClick={processTranscript} className="shadow-glow">
                         <Upload className="w-4 h-4 mr-2" />
                         Analyze Recording
                       </Button>
@@ -325,7 +402,7 @@ export default function VocalVent() {
                   {isProcessing && (
                     <div className="flex flex-col items-center gap-3">
                       <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                      <p className="text-muted-foreground">Processing your audio...</p>
+                      <p className="text-muted-foreground">Analyzing your thoughts...</p>
                     </div>
                   )}
                 </div>
@@ -338,7 +415,7 @@ export default function VocalVent() {
                 )}
 
                 {/* Permission prompt */}
-                {micPermission === "prompt" && !isRecording && !audioBlob && (
+                {micPermission === "prompt" && !isRecording && !transcript && (
                   <p className="text-center text-xs text-muted-foreground mt-6">
                     Click the microphone button to grant access and start recording
                   </p>
@@ -363,65 +440,82 @@ export default function VocalVent() {
                     iconColor="text-secondary-deep"
                   >
                     <p className="text-foreground leading-relaxed">{result.summary}</p>
-                  </ResultCard>
-
-                  {/* Sentiment Analysis */}
-                  <ResultCard
-                    icon={<TrendingUp className="w-5 h-5" />}
-                    title="Emotional Analysis"
-                    iconBg="bg-warning/10"
-                    iconColor="text-warning"
-                  >
-                    <div className="flex items-center gap-4 mb-4">
-                      <div className="text-3xl font-bold text-foreground">{result.sentimentScore}</div>
-                      <div className="px-3 py-1 rounded-full bg-warning/10 text-warning text-sm font-medium">
-                        {result.sentimentLabel}
-                      </div>
-                    </div>
-                    <div className="w-full bg-muted rounded-full h-2">
-                      <div 
-                        className="bg-warning h-2 rounded-full transition-all duration-500"
-                        style={{ width: result.sentimentScore }}
-                      />
+                    <div className="mt-3 flex items-center gap-2">
+                      <span className="px-3 py-1 rounded-full bg-primary-soft text-primary text-sm font-medium">
+                        {result.primaryIssue.replace(/_/g, " ")}
+                      </span>
+                      <span className="px-3 py-1 rounded-full bg-muted text-muted-foreground text-sm">
+                        {result.emotionalTone}
+                      </span>
                     </div>
                   </ResultCard>
 
-                  {/* Stress Triggers */}
+                  {/* Reality Check */}
                   <ResultCard
-                    icon={<AlertCircle className="w-5 h-5" />}
-                    title="Stress Triggers Detected"
-                    iconBg="bg-fog-fear/10"
-                    iconColor="text-fog-fear"
-                  >
-                    <div className="space-y-2">
-                      {result.stressTriggers.map((trigger, i) => (
-                        <div key={i} className="flex items-center gap-3 text-sm">
-                          <span className="px-2 py-1 rounded-md bg-muted font-mono text-xs">
-                            {trigger.time}
-                          </span>
-                          <span className="text-muted-foreground">{trigger.trigger}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </ResultCard>
-
-                  {/* Keywords */}
-                  <ResultCard
-                    icon={<Clock className="w-5 h-5" />}
-                    title="Keyword Frequency"
+                    icon={<Scale className="w-5 h-5" />}
+                    title="The Reality Check"
                     iconBg="bg-primary-soft"
                     iconColor="text-primary"
                   >
-                    <div className="flex flex-wrap gap-2">
-                      {result.keywords.map((kw, i) => (
-                        <span
-                          key={i}
-                          className="px-3 py-1 rounded-full bg-muted text-sm"
-                        >
-                          {kw.word} <span className="text-primary font-semibold">×{kw.count}</span>
-                        </span>
-                      ))}
-                    </div>
+                    <p className="text-foreground leading-relaxed">{result.realityCheck}</p>
+                  </ResultCard>
+
+                  {/* Stress Triggers */}
+                  {result.stressTriggers.length > 0 && (
+                    <ResultCard
+                      icon={<TrendingUp className="w-5 h-5" />}
+                      title="Stress Patterns Detected"
+                      iconBg="bg-warning/10"
+                      iconColor="text-warning"
+                    >
+                      <div className="space-y-2">
+                        {result.stressTriggers.map((trigger, i) => (
+                          <div key={i} className="flex items-center gap-3">
+                            <span className={cn(
+                              "px-2 py-1 rounded-md text-xs font-medium uppercase",
+                              trigger.intensity === "high" ? "bg-destructive/10 text-destructive" :
+                              trigger.intensity === "medium" ? "bg-warning/10 text-warning" :
+                              "bg-muted text-muted-foreground"
+                            )}>
+                              {trigger.intensity}
+                            </span>
+                            <span className="text-muted-foreground">{trigger.topic}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </ResultCard>
+                  )}
+
+                  {/* Deeper Insight */}
+                  <ResultCard
+                    icon={<Brain className="w-5 h-5" />}
+                    title="Deeper Insight"
+                    iconBg="bg-fog-guilt/10"
+                    iconColor="text-fog-guilt"
+                  >
+                    <p className="text-foreground leading-relaxed">{result.deeperInsight}</p>
+                  </ResultCard>
+
+                  {/* Script */}
+                  <ResultCard
+                    icon={<Sparkles className="w-5 h-5" />}
+                    title="Your Script"
+                    iconBg="bg-secondary"
+                    iconColor="text-secondary-deep"
+                  >
+                    <p className="text-foreground leading-relaxed font-medium italic">
+                      "{result.script}"
+                    </p>
+                  </ResultCard>
+
+                  {/* Actionable Task */}
+                  <ResultCard
+                    icon={<Heart className="w-5 h-5" />}
+                    title="Actionable Task"
+                    iconBg="bg-success/10"
+                    iconColor="text-success"
+                  >
+                    <p className="text-foreground leading-relaxed">{result.actionableTask}</p>
                   </ResultCard>
 
                   {/* Follow-up Question */}
@@ -449,29 +543,19 @@ export default function VocalVent() {
               )}
             </AnimatePresence>
 
-            {/* Crisis Helpline */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.3 }}
-              className="mt-12 p-4 rounded-xl bg-muted/50 text-center"
-            >
-              <p className="text-sm text-muted-foreground">
-                If you're in crisis, please contact a mental health professional or crisis helpline in your area.
+            {/* Crisis Message */}
+            <div className="mt-12 text-center text-sm text-muted-foreground">
+              <p>
+                If you're in crisis, please contact a mental health professional or crisis helpline.
               </p>
-              <div className="mt-3 p-3 rounded-lg bg-card border border-border/50">
-                <div className="flex items-center justify-center gap-2 text-sm font-medium text-foreground">
-                  <Phone className="w-4 h-4 text-primary" />
-                  South African Depression and Anxiety Group (SADAG)
+              <div className="mt-3 p-4 rounded-xl bg-muted/50 inline-flex items-center gap-3">
+                <Phone className="w-4 h-4 text-primary" />
+                <div className="text-left">
+                  <p className="font-medium text-foreground">SADAG (South African Depression and Anxiety Group)</p>
+                  <p className="text-primary font-semibold">0800 567 567 (24/7 Free)</p>
                 </div>
-                <p className="text-sm text-muted-foreground mt-1">
-                  24hr Helpline: <a href="tel:0800567567" className="text-primary hover:underline font-medium">0800 567 567</a>
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  SMS: 31393 | Website: <a href="https://www.sadag.org" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">www.sadag.org</a>
-                </p>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </main>
@@ -509,4 +593,12 @@ function ResultCard({
       {children}
     </motion.div>
   );
+}
+
+// Add TypeScript declarations for Web Speech API
+declare global {
+  interface Window {
+    SpeechRecognition: any;
+    webkitSpeechRecognition: any;
+  }
 }

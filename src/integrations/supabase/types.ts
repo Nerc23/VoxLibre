@@ -14,7 +14,150 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      activity_log: {
+        Row: {
+          activity_type: string
+          created_at: string
+          description: string
+          id: string
+          metadata: Json | null
+          user_id: string
+        }
+        Insert: {
+          activity_type: string
+          created_at?: string
+          description: string
+          id?: string
+          metadata?: Json | null
+          user_id: string
+        }
+        Update: {
+          activity_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          metadata?: Json | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      journal_entries: {
+        Row: {
+          ai_insights: string | null
+          allow_ai_analysis: boolean | null
+          content: string
+          created_at: string
+          id: string
+          is_shared: boolean | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          ai_insights?: string | null
+          allow_ai_analysis?: boolean | null
+          content: string
+          created_at?: string
+          id?: string
+          is_shared?: boolean | null
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          ai_insights?: string | null
+          allow_ai_analysis?: boolean | null
+          content?: string
+          created_at?: string
+          id?: string
+          is_shared?: boolean | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          display_name: string | null
+          email: string | null
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_tasks: {
+        Row: {
+          completed: boolean | null
+          created_at: string
+          id: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          completed?: boolean | null
+          created_at?: string
+          id?: string
+          title: string
+          user_id: string
+        }
+        Update: {
+          completed?: boolean | null
+          created_at?: string
+          id?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      vocal_vents: {
+        Row: {
+          analysis: string | null
+          created_at: string
+          detected_issues: Json | null
+          duration_seconds: number | null
+          id: string
+          transcript: string | null
+          user_id: string
+        }
+        Insert: {
+          analysis?: string | null
+          created_at?: string
+          detected_issues?: Json | null
+          duration_seconds?: number | null
+          id?: string
+          transcript?: string | null
+          user_id: string
+        }
+        Update: {
+          analysis?: string | null
+          created_at?: string
+          detected_issues?: Json | null
+          duration_seconds?: number | null
+          id?: string
+          transcript?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
