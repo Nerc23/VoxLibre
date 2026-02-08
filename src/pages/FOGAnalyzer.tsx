@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { motion, AnimatePresence } from "framer-motion";
 import { Shield, AlertTriangle, Heart, Scale, Send, Loader2, Sparkles, Copy, Check, RefreshCw, Brain, MessageCircle, HelpCircle, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import { detectIssues, therapeuticResponses, type DetectedIssue, type IssueCategory } from "@/lib/issueAnalysis";
 
 interface AnalysisResult {
@@ -64,35 +66,81 @@ export default function FOGAnalyzer() {
     
     setIsAnalyzing(true);
     
-    // Simulate AI analysis
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    // Use shared detection logic
-    const detectedIssues = detectIssues(inputText);
-    const primaryIssue = detectedIssues[0];
-    const response = primaryIssue ? therapeuticResponses[primaryIssue.category] : null;
+    try {
+      // Try to use AI analysis via edge function
+      const { data, error } = await supabase.functions.invoke("analyze-issue", {
+        body: { text: inputText.trim() }
+      });
 
-    // Check for FOG patterns
-    const hasFear = /threat|remember this|consequences|you'll regret|watch out/i.test(inputText);
-    const hasObligation = /after everything|you owe|family duty|sacrifice/i.test(inputText);
-    const hasGuilt = /selfish|ungrateful|bad person|yooooh|ao|disappointed|ashamed/i.test(inputText);
+      if (error) {
+        console.error("Edge function error:", error);
+        throw error;
+      }
 
-    const fogDetection = (hasFear || hasObligation || hasGuilt) ? {
-      fear: hasFear ? "Implicit threats or fear of consequences are being used to control your behavior." : null,
-      obligation: hasObligation ? "Appeals to duty, sacrifice, or 'owing' someone are creating false obligations." : null,
-      guilt: hasGuilt ? "Language designed to make you feel like a 'bad person' for having boundaries." : null,
-    } : undefined;
+      if (data?.success && data?.analysis) {
+        const ai = data.analysis;
+        
+        // Build detected issues from AI response
+        const aiIssues: DetectedIssue[] = ai.detectedIssues?.map((issue: any) => ({
+          category: issue.category as IssueCategory,
+          label: issue.label,
+          description: issue.description,
+          severity: issue.severity || "moderate",
+        })) || detectIssues(inputText);
 
-    setResult({
-      realityCheck: response?.realityCheck || "Your feelings are valid and deserve attention. Let's explore what's really happening here.",
-      detectedIssues,
-      fogDetection,
-      therapeuticInsight: response?.insight || "Take time to reflect on your feelings. Understanding patterns is the first step to change.",
-      followUpQuestions: response?.followUp || ["What emotions come up when you think about this?", "How long have you been feeling this way?", "What would help you feel better?"],
-      bigAgeScript: response?.script || "I'm taking time to understand my feelings and respond thoughtfully rather than reactively.",
-      actionableTask: response?.task || "Take 5 minutes today to write down what you're feeling without judgment.",
-      originalInput: inputText,
-    });
+        // Check for FOG patterns
+        const hasFear = /threat|remember this|consequences|you'll regret|watch out/i.test(inputText);
+        const hasObligation = /after everything|you owe|family duty|sacrifice/i.test(inputText);
+        const hasGuilt = /selfish|ungrateful|bad person|yooooh|ao|disappointed|ashamed/i.test(inputText);
+
+        const fogDetection = (hasFear || hasObligation || hasGuilt) ? {
+          fear: hasFear ? "Implicit threats or fear of consequences are being used to control your behavior." : null,
+          obligation: hasObligation ? "Appeals to duty, sacrifice, or 'owing' someone are creating false obligations." : null,
+          guilt: hasGuilt ? "Language designed to make you feel like a 'bad person' for having boundaries." : null,
+        } : undefined;
+
+        setResult({
+          realityCheck: ai.realityCheck || "Your feelings are valid and deserve attention. Let's explore what's really happening here.",
+          detectedIssues: aiIssues,
+          fogDetection,
+          therapeuticInsight: ai.deeperInsight || ai.insight || "Take time to reflect on your feelings. Understanding patterns is the first step to change.",
+          followUpQuestions: ai.followUpQuestions || ["What emotions come up when you think about this?", "How long have you been feeling this way?", "What would help you feel better?"],
+          bigAgeScript: ai.bigAgeScript || ai.script || "I'm taking time to understand my feelings and respond thoughtfully rather than reactively.",
+          actionableTask: ai.actionableTask || ai.task || "Take 5 minutes today to write down what you're feeling without judgment.",
+          originalInput: inputText,
+        });
+      } else {
+        throw new Error("Invalid AI response");
+      }
+    } catch (err) {
+      console.error("Analysis error:", err);
+      
+      // Fallback to local analysis
+      const detectedIssues = detectIssues(inputText);
+      const primaryIssue = detectedIssues[0];
+      const response = primaryIssue ? therapeuticResponses[primaryIssue.category] : null;
+
+      const hasFear = /threat|remember this|consequences|you'll regret|watch out/i.test(inputText);
+      const hasObligation = /after everything|you owe|family duty|sacrifice/i.test(inputText);
+      const hasGuilt = /selfish|ungrateful|bad person|yooooh|ao|disappointed|ashamed/i.test(inputText);
+
+      const fogDetection = (hasFear || hasObligation || hasGuilt) ? {
+        fear: hasFear ? "Implicit threats or fear of consequences are being used to control your behavior." : null,
+        obligation: hasObligation ? "Appeals to duty, sacrifice, or 'owing' someone are creating false obligations." : null,
+        guilt: hasGuilt ? "Language designed to make you feel like a 'bad person' for having boundaries." : null,
+      } : undefined;
+
+      setResult({
+        realityCheck: response?.realityCheck || "Your feelings are valid and deserve attention. Let's explore what's really happening here.",
+        detectedIssues,
+        fogDetection,
+        therapeuticInsight: response?.insight || "Take time to reflect on your feelings. Understanding patterns is the first step to change.",
+        followUpQuestions: response?.followUp || ["What emotions come up when you think about this?", "How long have you been feeling this way?", "What would help you feel better?"],
+        bigAgeScript: response?.script || "I'm taking time to understand my feelings and respond thoughtfully rather than reactively.",
+        actionableTask: response?.task || "Take 5 minutes today to write down what you're feeling without judgment.",
+        originalInput: inputText,
+      });
+    }
     
     setIsAnalyzing(false);
   };
