@@ -7,9 +7,13 @@ import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   BarChart3, Shield, Mic, MessageCircle, TrendingUp, Calendar, 
-  Target, Award, ArrowRight, Plus, ArrowLeft, Trash2, CheckCircle
+  Target, Award, ArrowRight, Plus, ArrowLeft, Trash2, CheckCircle,
+  Flame, Edit2, Save, X, BookOpen
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
 
 // Type definitions
 interface Activity {
@@ -17,8 +21,8 @@ interface Activity {
   type: "analysis" | "vent" | "chat" | "journal";
   title: string;
   date: string;
-  score: number | null;
   timestamp: Date;
+  description: string;
 }
 
 interface Task {
@@ -34,89 +38,295 @@ interface ProgressMetrics {
   all: { boundaries: number; patterns: number; selfCare: number; stress: number };
 }
 
-// Demo data
-const allActivities: Activity[] = [
-  { id: "1", type: "analysis", title: "Issue Analysis: Family Chat", date: "Today, 2:30 PM", score: 85, timestamp: new Date() },
-  { id: "2", type: "vent", title: "Vocal Vent Session", date: "Yesterday, 8:15 PM", score: 72, timestamp: new Date(Date.now() - 86400000) },
-  { id: "3", type: "chat", title: "AI Chat: Setting Boundaries", date: "2 days ago", score: null, timestamp: new Date(Date.now() - 172800000) },
-  { id: "4", type: "journal", title: "Journal Entry: Reflection", date: "3 days ago", score: null, timestamp: new Date(Date.now() - 259200000) },
-  { id: "5", type: "analysis", title: "Issue Analysis: Work Email", date: "4 days ago", score: 78, timestamp: new Date(Date.now() - 345600000) },
-  { id: "6", type: "chat", title: "AI Chat: Career Guidance", date: "5 days ago", score: null, timestamp: new Date(Date.now() - 432000000) },
-  { id: "7", type: "vent", title: "Vocal Vent: Job Frustration", date: "1 week ago", score: 65, timestamp: new Date(Date.now() - 604800000) },
-  { id: "8", type: "journal", title: "Journal Entry: Goals", date: "1 week ago", score: null, timestamp: new Date(Date.now() - 691200000) },
-];
-
-const progressByTimeframe: ProgressMetrics = {
-  week: { boundaries: 3, patterns: 5, selfCare: 2, stress: 4 },
-  month: { boundaries: 12, patterns: 28, selfCare: 7, stress: 15 },
-  all: { boundaries: 45, patterns: 120, selfCare: 30, stress: 60 },
-};
-
-const targets = {
-  week: { boundaries: 5, patterns: 10, selfCare: 5, stress: 5 },
-  month: { boundaries: 20, patterns: 50, selfCare: 30, stress: 25 },
-  all: { boundaries: 100, patterns: 200, selfCare: 100, stress: 100 },
-};
-
-const achievements = [
-  { icon: Shield, label: "First FOG Detection", unlocked: true },
-  { icon: Mic, label: "Voice of Clarity", unlocked: true },
-  { icon: Target, label: "Boundary Master", unlocked: false },
-  { icon: Award, label: "7-Day Streak", unlocked: false },
-];
-
 type ViewState = "dashboard" | "all-activity" | "add-task";
 
 export default function Dashboard() {
+  const { user } = useAuth();
   const [timeframe, setTimeframe] = useState<"week" | "month" | "all">("week");
   const [view, setView] = useState<ViewState>("dashboard");
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const saved = localStorage.getItem("voxlibre_tasks");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed.map((t: any) => ({ ...t, createdAt: new Date(t.createdAt) }));
-    }
-    return [
-      { id: "1", text: "Save R100 this week", completed: true, createdAt: new Date() },
-      { id: "2", text: "Set one boundary", completed: true, createdAt: new Date() },
-      { id: "3", text: "Apply for 1 job", completed: false, createdAt: new Date() },
-      { id: "4", text: "Practice saying \"no\"", completed: false, createdAt: new Date() },
-    ];
-  });
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [isLoadingActivities, setIsLoadingActivities] = useState(true);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [newTaskText, setNewTaskText] = useState("");
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingTaskText, setEditingTaskText] = useState("");
+  const [currentStreak, setCurrentStreak] = useState(0);
 
+  // Fetch activities from database
   useEffect(() => {
-    localStorage.setItem("voxlibre_tasks", JSON.stringify(tasks));
-  }, [tasks]);
+    if (user) {
+      fetchActivities();
+      fetchTasks();
+      calculateStreak();
+    }
+  }, [user]);
+
+  const fetchActivities = async () => {
+    if (!user) return;
+    
+    setIsLoadingActivities(true);
+    try {
+      const { data, error } = await supabase
+        .from("activity_log")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (error) throw error;
+
+      const formattedActivities: Activity[] = (data || []).map((item) => ({
+        id: item.id,
+        type: item.activity_type as Activity["type"],
+        title: item.description,
+        date: formatRelativeDate(new Date(item.created_at)),
+        timestamp: new Date(item.created_at),
+        description: item.description,
+      }));
+
+      setActivities(formattedActivities);
+    } catch (error) {
+      console.error("Error fetching activities:", error);
+    }
+    setIsLoadingActivities(false);
+  };
+
+  const fetchTasks = async () => {
+    if (!user) return;
+    
+    try {
+      const { data, error } = await supabase
+        .from("user_tasks")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const formattedTasks: Task[] = (data || []).map((item) => ({
+        id: item.id,
+        text: item.title,
+        completed: item.completed || false,
+        createdAt: new Date(item.created_at),
+      }));
+
+      setTasks(formattedTasks);
+    } catch (error) {
+      console.error("Error fetching tasks:", error);
+      // Fallback to localStorage
+      const saved = localStorage.getItem("voxlibre_tasks");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setTasks(parsed.map((t: any) => ({ ...t, createdAt: new Date(t.createdAt) })));
+      }
+    }
+  };
+
+  const calculateStreak = async () => {
+    if (!user) return;
+    
+    try {
+      const { data, error } = await supabase
+        .from("activity_log")
+        .select("created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      if (!data || data.length === 0) {
+        setCurrentStreak(0);
+        return;
+      }
+
+      // Group activities by day
+      const activityDays = new Set<string>();
+      data.forEach((item) => {
+        const date = new Date(item.created_at);
+        activityDays.add(date.toDateString());
+      });
+
+      // Count consecutive days from today
+      let streak = 0;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      for (let i = 0; i < 365; i++) {
+        const checkDate = new Date(today);
+        checkDate.setDate(today.getDate() - i);
+        
+        if (activityDays.has(checkDate.toDateString())) {
+          streak++;
+        } else if (i > 0) {
+          break;
+        }
+      }
+
+      setCurrentStreak(streak);
+    } catch (error) {
+      console.error("Error calculating streak:", error);
+    }
+  };
+
+  const formatRelativeDate = (date: Date): string => {
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const diffMinutes = Math.floor(diffMs / (1000 * 60));
+
+    if (diffMinutes < 1) return "Just now";
+    if (diffMinutes < 60) return `${diffMinutes}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays === 1) return "Yesterday";
+    if (diffDays < 7) return `${diffDays} days ago`;
+    return date.toLocaleDateString();
+  };
+
+  // Calculate progress metrics from real activities
+  const getProgressMetrics = (): ProgressMetrics => {
+    const now = new Date();
+    const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const oneMonthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const countByTimeframe = (filterDate?: Date) => {
+      const filtered = filterDate 
+        ? activities.filter(a => a.timestamp >= filterDate)
+        : activities;
+      
+      return {
+        boundaries: filtered.filter(a => a.type === "analysis").length,
+        patterns: filtered.length,
+        selfCare: filtered.filter(a => a.type === "journal" || a.type === "vent").length,
+        stress: filtered.filter(a => a.type === "chat" || a.type === "analysis").length,
+      };
+    };
+
+    return {
+      week: countByTimeframe(oneWeekAgo),
+      month: countByTimeframe(oneMonthAgo),
+      all: countByTimeframe(),
+    };
+  };
+
+  const progressByTimeframe = getProgressMetrics();
+
+  const targets = {
+    week: { boundaries: 5, patterns: 10, selfCare: 5, stress: 5 },
+    month: { boundaries: 20, patterns: 50, selfCare: 30, stress: 25 },
+    all: { boundaries: 100, patterns: 200, selfCare: 100, stress: 100 },
+  };
+
+  const achievements = [
+    { icon: Shield, label: "First Analysis", unlocked: activities.some(a => a.type === "analysis") },
+    { icon: Mic, label: "Voice of Clarity", unlocked: activities.some(a => a.type === "vent") },
+    { icon: Target, label: "Boundary Master", unlocked: progressByTimeframe.all.boundaries >= 10 },
+    { icon: Award, label: "7-Day Streak", unlocked: currentStreak >= 7 },
+  ];
 
   const currentMetrics = progressByTimeframe[timeframe];
   const currentTargets = targets[timeframe];
 
   const progressMetrics = [
-    { label: "Boundaries Set", value: currentMetrics.boundaries, target: currentTargets.boundaries, color: "bg-primary" },
-    { label: "Patterns Identified", value: currentMetrics.patterns, target: currentTargets.patterns, color: "bg-fog-fear" },
-    { label: "Days of Self-Care", value: currentMetrics.selfCare, target: currentTargets.selfCare, color: "bg-success" },
-    { label: "Stress Recognized", value: currentMetrics.stress, target: currentTargets.stress, color: "bg-warning" },
+    { label: "Analyses", value: currentMetrics.boundaries, target: currentTargets.boundaries, color: "bg-primary" },
+    { label: "Activities", value: currentMetrics.patterns, target: currentTargets.patterns, color: "bg-fog-fear" },
+    { label: "Self-Care", value: currentMetrics.selfCare, target: currentTargets.selfCare, color: "bg-success" },
+    { label: "Support Sessions", value: currentMetrics.stress, target: currentTargets.stress, color: "bg-warning" },
   ];
 
-  const addTask = () => {
-    if (!newTaskText.trim()) return;
-    const newTask: Task = {
-      id: Date.now().toString(),
-      text: newTaskText,
-      completed: false,
-      createdAt: new Date(),
-    };
-    setTasks([...tasks, newTask]);
-    setNewTaskText("");
+  const addTask = async () => {
+    if (!newTaskText.trim() || !user) return;
+    
+    try {
+      const { data, error } = await supabase
+        .from("user_tasks")
+        .insert({
+          user_id: user.id,
+          title: newTaskText,
+          completed: false,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      const newTask: Task = {
+        id: data.id,
+        text: data.title,
+        completed: false,
+        createdAt: new Date(data.created_at),
+      };
+      setTasks([newTask, ...tasks]);
+      setNewTaskText("");
+      toast.success("Task added!");
+    } catch (error) {
+      console.error("Error adding task:", error);
+      toast.error("Failed to add task");
+    }
   };
 
-  const toggleTask = (id: string) => {
-    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+  const toggleTask = async (id: string) => {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+
+    try {
+      const { error } = await supabase
+        .from("user_tasks")
+        .update({ completed: !task.completed })
+        .eq("id", id);
+
+      if (error) throw error;
+
+      setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    } catch (error) {
+      console.error("Error toggling task:", error);
+    }
   };
 
-  const deleteTask = (id: string) => {
-    setTasks(tasks.filter(t => t.id !== id));
+  const deleteTask = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from("user_tasks")
+        .delete()
+        .eq("id", id);
+
+      if (error) throw error;
+
+      setTasks(tasks.filter(t => t.id !== id));
+      toast.success("Task deleted");
+    } catch (error) {
+      console.error("Error deleting task:", error);
+    }
+  };
+
+  const startEditTask = (task: Task) => {
+    setEditingTaskId(task.id);
+    setEditingTaskText(task.text);
+  };
+
+  const saveEditTask = async () => {
+    if (!editingTaskId || !editingTaskText.trim()) return;
+
+    try {
+      const { error } = await supabase
+        .from("user_tasks")
+        .update({ title: editingTaskText })
+        .eq("id", editingTaskId);
+
+      if (error) throw error;
+
+      setTasks(tasks.map(t => t.id === editingTaskId ? { ...t, text: editingTaskText } : t));
+      setEditingTaskId(null);
+      setEditingTaskText("");
+      toast.success("Task updated");
+    } catch (error) {
+      console.error("Error updating task:", error);
+    }
+  };
+
+  const cancelEditTask = () => {
+    setEditingTaskId(null);
+    setEditingTaskText("");
   };
 
   if (view === "all-activity") {
@@ -144,42 +354,52 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <h1 className="font-display text-2xl font-bold">All Activity</h1>
-                  <p className="text-muted-foreground">Your complete activity history</p>
+                  <p className="text-muted-foreground">Your complete activity history ({activities.length} activities)</p>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                {allActivities.map((activity) => (
-                  <motion.div
-                    key={activity.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="flex items-center justify-between p-4 rounded-xl bg-card border border-border/50 hover:border-border transition-colors"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className={cn(
-                        "w-10 h-10 rounded-lg flex items-center justify-center",
-                        activity.type === "analysis" ? "bg-primary-soft text-primary" :
-                        activity.type === "vent" ? "bg-secondary text-secondary-deep" :
-                        activity.type === "journal" ? "bg-fog-guilt/10 text-fog-guilt" :
-                        "bg-accent text-accent-foreground"
-                      )}>
-                        {activity.type === "analysis" ? <Shield className="w-5 h-5" /> :
-                         activity.type === "vent" ? <Mic className="w-5 h-5" /> :
-                         activity.type === "journal" ? <Calendar className="w-5 h-5" /> :
-                         <MessageCircle className="w-5 h-5" />}
+              {activities.length === 0 ? (
+                <div className="text-center py-12 bg-card rounded-2xl border border-border/50">
+                  <Calendar className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                  <h3 className="font-medium text-lg mb-2">No Activity Yet</h3>
+                  <p className="text-muted-foreground mb-4">
+                    Start using VoxLibre to see your activity here
+                  </p>
+                  <Button asChild>
+                    <Link to="/analyzer">Start Analyzing</Link>
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {activities.map((activity) => (
+                    <motion.div
+                      key={activity.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className="flex items-center justify-between p-4 rounded-xl bg-card border border-border/50 hover:border-border transition-colors"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className={cn(
+                          "w-10 h-10 rounded-lg flex items-center justify-center",
+                          activity.type === "analysis" ? "bg-primary-soft text-primary" :
+                          activity.type === "vent" ? "bg-secondary text-secondary-deep" :
+                          activity.type === "journal" ? "bg-fog-guilt/10 text-fog-guilt" :
+                          "bg-accent text-accent-foreground"
+                        )}>
+                          {activity.type === "analysis" ? <Shield className="w-5 h-5" /> :
+                           activity.type === "vent" ? <Mic className="w-5 h-5" /> :
+                           activity.type === "journal" ? <BookOpen className="w-5 h-5" /> :
+                           <MessageCircle className="w-5 h-5" />}
+                        </div>
+                        <div>
+                          <p className="font-medium text-foreground">{activity.title}</p>
+                          <p className="text-sm text-muted-foreground">{activity.date}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-medium text-foreground">{activity.title}</p>
-                        <p className="text-sm text-muted-foreground">{activity.date}</p>
-                      </div>
-                    </div>
-                    {activity.score && (
-                      <span className="text-lg font-semibold text-primary">{activity.score}%</span>
-                    )}
-                  </motion.div>
-                ))}
-              </div>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
             </motion.div>
           </div>
         </main>
@@ -237,7 +457,7 @@ export default function Dashboard() {
 
               {/* Task List */}
               <div className="p-6 rounded-2xl bg-card border border-border/50">
-                <h2 className="font-display text-lg font-semibold mb-4">Your Tasks</h2>
+                <h2 className="font-display text-lg font-semibold mb-4">Your Tasks ({tasks.length})</h2>
                 <div className="space-y-3">
                   <AnimatePresence>
                     {tasks.map((task) => (
@@ -251,7 +471,7 @@ export default function Dashboard() {
                         <button
                           onClick={() => toggleTask(task.id)}
                           className={cn(
-                            "w-6 h-6 rounded-full flex items-center justify-center border-2 transition-all",
+                            "w-6 h-6 rounded-full flex items-center justify-center border-2 transition-all flex-shrink-0",
                             task.completed
                               ? "bg-success border-success"
                               : "border-muted-foreground/30 hover:border-primary"
@@ -259,18 +479,45 @@ export default function Dashboard() {
                         >
                           {task.completed && <CheckCircle className="w-4 h-4 text-success-foreground" />}
                         </button>
-                        <span className={cn(
-                          "flex-1 text-sm",
-                          task.completed && "line-through text-muted-foreground"
-                        )}>
-                          {task.text}
-                        </span>
-                        <button
-                          onClick={() => deleteTask(task.id)}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-destructive/10 rounded"
-                        >
-                          <Trash2 className="w-4 h-4 text-destructive" />
-                        </button>
+                        
+                        {editingTaskId === task.id ? (
+                          <div className="flex-1 flex items-center gap-2">
+                            <Input
+                              value={editingTaskText}
+                              onChange={(e) => setEditingTaskText(e.target.value)}
+                              onKeyDown={(e) => e.key === "Enter" && saveEditTask()}
+                              className="flex-1"
+                              autoFocus
+                            />
+                            <Button size="sm" onClick={saveEditTask}>
+                              <Save className="w-4 h-4" />
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={cancelEditTask}>
+                              <X className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className={cn(
+                              "flex-1 text-sm",
+                              task.completed && "line-through text-muted-foreground"
+                            )}>
+                              {task.text}
+                            </span>
+                            <button
+                              onClick={() => startEditTask(task)}
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-primary/10 rounded"
+                            >
+                              <Edit2 className="w-4 h-4 text-primary" />
+                            </button>
+                            <button
+                              onClick={() => deleteTask(task.id)}
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-destructive/10 rounded"
+                            >
+                              <Trash2 className="w-4 h-4 text-destructive" />
+                            </button>
+                          </>
+                        )}
                       </motion.div>
                     ))}
                   </AnimatePresence>
@@ -309,6 +556,26 @@ export default function Dashboard() {
               Track your growth, celebrate wins, and continue your journey.
             </p>
           </motion.div>
+
+          {/* Daily Streak */}
+          {currentStreak > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.05 }}
+              className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-orange-500/10 to-red-500/10 border border-orange-500/20"
+            >
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center">
+                  <Flame className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-foreground">{currentStreak} Day Streak!</p>
+                  <p className="text-sm text-muted-foreground">Keep it going—you're building healthy habits</p>
+                </div>
+              </div>
+            </motion.div>
+          )}
 
           {/* Quick Actions */}
           <motion.div
@@ -409,53 +676,128 @@ export default function Dashboard() {
                   <h2 className="font-display text-xl font-semibold">Recent Activity</h2>
                 </div>
 
-                <div className="space-y-3">
-                  {allActivities.slice(0, 3).map((activity, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between p-3 rounded-xl bg-muted/50 hover:bg-muted transition-colors"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className={cn(
-                          "w-8 h-8 rounded-lg flex items-center justify-center",
-                          activity.type === "analysis" ? "bg-primary-soft text-primary" :
-                          activity.type === "vent" ? "bg-secondary text-secondary-deep" :
-                          "bg-accent text-accent-foreground"
-                        )}>
-                          {activity.type === "analysis" ? <Shield className="w-4 h-4" /> :
-                           activity.type === "vent" ? <Mic className="w-4 h-4" /> :
-                           <MessageCircle className="w-4 h-4" />}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-foreground">{activity.title}</p>
-                          <p className="text-xs text-muted-foreground">{activity.date}</p>
+                {isLoadingActivities ? (
+                  <div className="text-center py-8">
+                    <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">Loading activities...</p>
+                  </div>
+                ) : activities.length === 0 ? (
+                  <div className="text-center py-8">
+                    <Calendar className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
+                    <p className="text-muted-foreground">No activities yet</p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Start using VoxLibre to track your progress
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {activities.slice(0, 4).map((activity, i) => (
+                      <div
+                        key={activity.id}
+                        className="flex items-center justify-between p-3 rounded-xl bg-muted/50 hover:bg-muted transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className={cn(
+                            "w-8 h-8 rounded-lg flex items-center justify-center",
+                            activity.type === "analysis" ? "bg-primary-soft text-primary" :
+                            activity.type === "vent" ? "bg-secondary text-secondary-deep" :
+                            activity.type === "journal" ? "bg-fog-guilt/10 text-fog-guilt" :
+                            "bg-accent text-accent-foreground"
+                          )}>
+                            {activity.type === "analysis" ? <Shield className="w-4 h-4" /> :
+                             activity.type === "vent" ? <Mic className="w-4 h-4" /> :
+                             activity.type === "journal" ? <BookOpen className="w-4 h-4" /> :
+                             <MessageCircle className="w-4 h-4" />}
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-foreground">{activity.title}</p>
+                            <p className="text-xs text-muted-foreground">{activity.date}</p>
+                          </div>
                         </div>
                       </div>
-                      {activity.score && (
-                        <span className="text-sm font-semibold text-primary">{activity.score}%</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
 
-                <Button 
-                  variant="ghost" 
-                  className="w-full mt-4 text-muted-foreground"
-                  onClick={() => setView("all-activity")}
-                >
-                  View All Activity
-                  <ArrowRight className="w-4 h-4 ml-2" />
-                </Button>
+                {activities.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    className="w-full mt-4"
+                    onClick={() => setView("all-activity")}
+                  >
+                    View All Activity
+                    <ArrowRight className="w-4 h-4 ml-2" />
+                  </Button>
+                )}
               </motion.div>
             </div>
 
             {/* Sidebar */}
             <div className="space-y-6">
-              {/* Achievements */}
+              {/* Freedom Roadmap */}
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.4 }}
+                className="p-6 rounded-2xl bg-card border border-border/50 shadow-soft"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center">
+                      <Target className="w-5 h-5 text-primary" />
+                    </div>
+                    <h2 className="font-display text-lg font-semibold">Freedom Roadmap</h2>
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => setView("add-task")}>
+                    <Plus className="w-4 h-4" />
+                  </Button>
+                </div>
+
+                <div className="space-y-2">
+                  {tasks.slice(0, 4).map((task) => (
+                    <div key={task.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 group">
+                      <button
+                        onClick={() => toggleTask(task.id)}
+                        className={cn(
+                          "w-5 h-5 rounded-full flex items-center justify-center border-2 transition-all flex-shrink-0",
+                          task.completed
+                            ? "bg-success border-success"
+                            : "border-muted-foreground/30 hover:border-primary"
+                        )}
+                      >
+                        {task.completed && <CheckCircle className="w-3 h-3 text-success-foreground" />}
+                      </button>
+                      <span className={cn(
+                        "text-sm flex-1",
+                        task.completed && "line-through text-muted-foreground"
+                      )}>
+                        {task.text}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {tasks.length === 0 && (
+                  <p className="text-center text-sm text-muted-foreground py-4">
+                    Add tasks from AI suggestions
+                  </p>
+                )}
+
+                <Button
+                  variant="outline"
+                  className="w-full mt-4"
+                  onClick={() => setView("add-task")}
+                >
+                  Manage Tasks
+                  <ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
+              </motion.div>
+
+              {/* Achievements */}
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5 }}
                 className="p-6 rounded-2xl bg-card border border-border/50 shadow-soft"
               >
                 <div className="flex items-center gap-3 mb-4">
@@ -466,69 +808,24 @@ export default function Dashboard() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  {achievements.map((achievement, i) => (
+                  {achievements.map((achievement) => (
                     <div
-                      key={i}
+                      key={achievement.label}
                       className={cn(
-                        "p-3 rounded-xl text-center transition-all",
+                        "flex flex-col items-center p-3 rounded-xl text-center transition-all",
                         achievement.unlocked
-                          ? "bg-primary-soft"
+                          ? "bg-warning/10"
                           : "bg-muted/50 opacity-50"
                       )}
                     >
                       <achievement.icon className={cn(
-                        "w-6 h-6 mx-auto mb-1",
-                        achievement.unlocked ? "text-primary" : "text-muted-foreground"
+                        "w-6 h-6 mb-2",
+                        achievement.unlocked ? "text-warning" : "text-muted-foreground"
                       )} />
-                      <p className="text-xs text-muted-foreground">{achievement.label}</p>
+                      <span className="text-xs font-medium">{achievement.label}</span>
                     </div>
                   ))}
                 </div>
-              </motion.div>
-
-              {/* Freedom Roadmap */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.5 }}
-                className="p-6 rounded-2xl bg-gradient-to-br from-primary/10 to-secondary/10 border border-border/50"
-              >
-                <h2 className="font-display text-lg font-semibold mb-2">Freedom Roadmap</h2>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Small steps toward physical and emotional independence.
-                </p>
-                
-                <div className="space-y-2">
-                  {tasks.slice(0, 4).map((task) => (
-                    <div 
-                      key={task.id} 
-                      className="flex items-center gap-2 text-sm cursor-pointer"
-                      onClick={() => toggleTask(task.id)}
-                    >
-                      <div className={cn(
-                        "w-5 h-5 rounded-full flex items-center justify-center transition-colors",
-                        task.completed ? "bg-success" : "border-2 border-muted-foreground/30"
-                      )}>
-                        {task.completed && <Check className="w-3 h-3 text-success-foreground" />}
-                      </div>
-                      <span className={cn(
-                        task.completed && "line-through text-muted-foreground"
-                      )}>
-                        {task.text}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="w-full mt-4"
-                  onClick={() => setView("add-task")}
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Add Task
-                </Button>
               </motion.div>
             </div>
           </div>
@@ -547,41 +844,39 @@ function QuickActionCard({
   href,
   color,
 }: {
-  icon: React.ElementType;
+  icon: React.ComponentType<{ className?: string }>;
   label: string;
   description: string;
   href: string;
   color: "primary" | "secondary" | "accent";
 }) {
-  const colors = {
-    primary: "bg-primary-soft text-primary hover:bg-primary hover:text-primary-foreground",
-    secondary: "bg-secondary text-secondary-deep hover:bg-secondary-deep hover:text-secondary",
-    accent: "bg-accent text-accent-foreground hover:bg-primary-soft hover:text-primary",
-  };
-
   return (
     <Link
       to={href}
       className={cn(
-        "flex items-center gap-4 p-4 rounded-2xl transition-all duration-300 group",
-        colors[color]
+        "flex items-center gap-4 p-4 rounded-2xl transition-all",
+        "bg-card border border-border/50 hover:border-border hover:shadow-soft",
+        "group"
       )}
     >
-      <div className="w-12 h-12 rounded-xl bg-card/50 flex items-center justify-center group-hover:bg-card/80 transition-colors">
-        <Icon className="w-6 h-6" />
+      <div className={cn(
+        "w-12 h-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105",
+        color === "primary" ? "bg-primary-soft" :
+        color === "secondary" ? "bg-secondary" :
+        "bg-accent"
+      )}>
+        <Icon className={cn(
+          "w-6 h-6",
+          color === "primary" ? "text-primary" :
+          color === "secondary" ? "text-secondary-deep" :
+          "text-accent-foreground"
+        )} />
       </div>
       <div>
-        <h3 className="font-semibold">{label}</h3>
-        <p className="text-sm opacity-80">{description}</p>
+        <h3 className="font-medium text-foreground">{label}</h3>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
+      <ArrowRight className="w-4 h-4 text-muted-foreground ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
     </Link>
-  );
-}
-
-function Check(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" {...props}>
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
   );
 }

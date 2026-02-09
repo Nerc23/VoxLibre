@@ -178,14 +178,37 @@ export default function VocalVent() {
     if (timerRef.current) clearInterval(timerRef.current);
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     setWaveformBars(Array(20).fill(0.3));
+    
+    // If there's a transcript, we can proceed to analysis
+    if (transcript.trim()) {
+      // Keep the transcript for processing
+    }
   };
 
   const togglePause = () => {
     if (isPaused) {
-      recognitionRef.current?.start();
+      // Resume recording
+      try {
+        recognitionRef.current?.start();
+        // Resume timer
+        timerRef.current = setInterval(() => {
+          setRecordingTime((prev) => {
+            if (prev >= MAX_RECORDING_TIME) {
+              stopRecording();
+              return prev;
+            }
+            return prev + 1;
+          });
+        }, 1000);
+      } catch (e) {
+        console.error("Error resuming recognition:", e);
+      }
       setIsPaused(false);
     } else {
+      // Pause recording
       recognitionRef.current?.stop();
+      // Pause timer
+      if (timerRef.current) clearInterval(timerRef.current);
       setIsPaused(true);
     }
   };
@@ -496,15 +519,18 @@ export default function VocalVent() {
                     <p className="text-foreground leading-relaxed">{result.deeperInsight}</p>
                   </ResultCard>
 
-                  {/* Script */}
+                  {/* Big Age Script */}
                   <ResultCard
                     icon={<Sparkles className="w-5 h-5" />}
-                    title="Your Script"
+                    title="Your Big Age Script"
                     iconBg="bg-secondary"
                     iconColor="text-secondary-deep"
                   >
                     <p className="text-foreground leading-relaxed font-medium italic">
                       "{result.script}"
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Use this direct statement to set boundaries and reclaim your power.
                     </p>
                   </ResultCard>
 
