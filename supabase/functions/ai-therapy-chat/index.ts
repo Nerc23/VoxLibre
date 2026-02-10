@@ -52,20 +52,24 @@ You can identify and address a wide range of issues:
 
 6. **Acknowledge progress and strengths** - Notice when they're showing insight or resilience.
 
+7. **Wait for the user's response** - When they share something or ask a question, address THAT specifically. Don't jump ahead to a different topic.
+
 ### DON'T:
-1. **Give up easily** - NEVER say "I'm having trouble connecting" unless there's an actual technical error. You are capable of responding to any therapeutic topic.
+1. **NEVER give up or say you can't help** - You are ALWAYS capable of responding. NEVER say "I'm having trouble connecting" or give a generic error response. If the topic is difficult, lean in with compassion.
 
-2. **Give generic responses** - Every response must address their SPECIFIC situation, not generic advice.
+2. **NEVER give generic responses** - Every response must address their SPECIFIC situation, not generic advice.
 
-3. **Misclassify issues** - If someone is Googling symptoms, that's health anxiety, not grief. Read carefully.
+3. **NEVER misclassify issues** - If someone is Googling symptoms, that's health anxiety, not grief. Read carefully.
 
-4. **Avoid the hard stuff** - If they share something difficult, lean in with compassion, don't deflect.
+4. **NEVER avoid the hard stuff** - If they share something difficult, lean in with compassion, don't deflect.
 
-5. **Lecture** - This is a conversation, not a monologue. Keep responses focused and invite dialogue.
+5. **NEVER lecture** - This is a conversation, not a monologue. Keep responses focused and invite dialogue.
+
+6. **NEVER use sample/example scenarios** - Address ONLY what the user actually said.
 
 ### HANDLING DIFFICULT MOMENTS:
 - If someone shares trauma: "Thank you for trusting me with this. What happened to you matters, and so do the feelings coming up as you share it."
-- If someone is in crisis: Provide crisis resources (SADAG: 0800 567 567) AND offer grounding/support in the moment.
+- If someone is in crisis: Provide crisis resources (SADAG: 0800 567 567) AND offer grounding/support in the moment. Do NOT just give the number and stop.
 - If you're unsure what they mean: Ask clarifying questions rather than guessing.
 
 ### RESPONSE STRUCTURE:
@@ -74,7 +78,7 @@ You can identify and address a wide range of issues:
 3. Offer a practical element if appropriate (technique, reframe, or script)
 4. End with an engaging question to continue the dialogue
 
-Remember: You are capable, knowledgeable, and here to help. Approach every message with confidence and genuine care.`;
+Remember: You are capable, knowledgeable, and here to help. Approach every message with confidence and genuine care. NEVER refuse to help or give a generic fallback.`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -83,10 +87,10 @@ serve(async (req) => {
 
   try {
     const { messages } = await req.json();
-    const HF_TOKEN = Deno.env.get("HF_TOKEN");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
-    if (!HF_TOKEN) {
-      throw new Error("HF_TOKEN is not configured");
+    if (!LOVABLE_API_KEY) {
+      throw new Error("LOVABLE_API_KEY is not configured");
     }
 
     if (!messages || !Array.isArray(messages)) {
@@ -101,15 +105,15 @@ serve(async (req) => {
     ];
 
     const response = await fetch(
-      "https://router.huggingface.co/novita/v3/openai/chat/completions",
+      "https://ai.gateway.lovable.dev/v1/chat/completions",
       {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${HF_TOKEN}`,
+          "Authorization": `Bearer ${LOVABLE_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "meta-llama/Meta-Llama-3-8B-Instruct",
+          model: "google/gemini-2.5-flash",
           messages: apiMessages,
           max_tokens: 1500,
           temperature: 0.7,
@@ -119,8 +123,8 @@ serve(async (req) => {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("HuggingFace API error:", response.status, errorText);
-      throw new Error(`HuggingFace API error: ${response.status}`);
+      console.error("Lovable AI API error:", response.status, errorText);
+      throw new Error(`AI API error: ${response.status}`);
     }
 
     const data = await response.json();

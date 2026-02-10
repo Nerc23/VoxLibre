@@ -5,6 +5,26 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+const JOURNAL_ANALYSIS_PROMPT = `You are VoxLibre, a clinical-grade AI therapeutic assistant analyzing a journal entry. Apply the Universal Clinical Framework (CBT, DBT, ACT) to provide insightful analysis.
+
+## ANALYSIS REQUIREMENTS
+
+1. Identify the actual issues described - health anxiety is NOT grief, job stress is NOT trauma.
+2. Provide warm but substantive analysis - no generic "your feelings are valid" without specific insight.
+3. Each re-analysis should provide a FRESH perspective with different framing.
+
+## CLINICAL CATEGORIES
+Health Anxiety, Generalized Anxiety, Depression, Relationship Issues, Family Conflict, Career Frustration, Burnout, Grief/Loss, Self-Esteem, Codependency, Perfectionism, Trauma, Emotional Regulation, Loneliness, and more.
+
+## RESPONSE FORMAT (JSON)
+{
+  "issues": [{"category": "category_name", "label": "Human-readable label", "description": "How this shows in their entry", "severity": "low|moderate|high"}],
+  "insight": "3-4 sentences of specific psychological insight about what they wrote. Explain the underlying pattern and why it matters.",
+  "task": "2-3 sentences - one concrete, actionable self-care step they can take today with clear instructions."
+}
+
+IMPORTANT: Return ONLY the JSON object. Be specific to their entry content, never generic.`;
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -12,65 +32,49 @@ serve(async (req) => {
 
   try {
     const { content } = await req.json();
-    const GOOGLE_API_KEY = Deno.env.get("GOOGLE_GEMINI_API_KEY");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
-    if (!GOOGLE_API_KEY) {
-      throw new Error("GOOGLE_GEMINI_API_KEY is not configured");
+    if (!LOVABLE_API_KEY) {
+      throw new Error("LOVABLE_API_KEY is not configured");
     }
 
     if (!content) {
       throw new Error("Content is required for analysis");
     }
 
-    console.log("Analyzing journal entry with Google Gemini...");
-
-    const prompt = `You are a compassionate therapeutic AI assistant analyzing a journal entry. 
-
-Analyze this journal entry and provide:
-1. Identified emotional themes and patterns
-2. A supportive insight about what the person might be processing
-3. One gentle, actionable suggestion for self-care
-
-Be warm, non-judgmental, and supportive. Do not diagnose. Encourage professional help if concerning patterns emerge.
-
-Journal Entry:
-${content}
-
-Respond in JSON format:
-{
-  "themes": ["theme1", "theme2"],
-  "insight": "Supportive therapeutic insight (2-3 sentences)",
-  "suggestion": "One actionable self-care suggestion"
-}`;
+    console.log("Analyzing journal entry with Lovable AI...");
 
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GOOGLE_API_KEY}`,
+      "https://ai.gateway.lovable.dev/v1/chat/completions",
       {
         method: "POST",
         headers: {
+          "Authorization": `Bearer ${LOVABLE_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 500,
-          },
+          model: "google/gemini-2.5-flash",
+          messages: [
+            { role: "system", content: JOURNAL_ANALYSIS_PROMPT },
+            { role: "user", content: `Analyze this journal entry and return ONLY valid JSON:\n\n"${content}"` }
+          ],
+          max_tokens: 1000,
+          temperature: 0.7,
         }),
       }
     );
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("Google API error:", response.status, errorText);
-      throw new Error(`Google API error: ${response.status}`);
+      console.error("Lovable AI API error:", response.status, errorText);
+      throw new Error(`AI API error: ${response.status}`);
     }
 
     const data = await response.json();
-    const textContent = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const textContent = data.choices?.[0]?.message?.content;
 
     if (!textContent) {
-      throw new Error("No response from Google API");
+      throw new Error("No response from AI");
     }
 
     // Parse JSON from response
@@ -81,16 +85,16 @@ Respond in JSON format:
         analysis = JSON.parse(jsonMatch[0]);
       } else {
         analysis = { 
-          themes: ["reflection"], 
-          insight: textContent.substring(0, 200), 
-          suggestion: "Continue journaling regularly" 
+          issues: [{ category: "general", label: "Processing", description: "Reflecting on personal experiences", severity: "low" }],
+          insight: textContent.substring(0, 300), 
+          task: "Continue journaling regularly to build self-awareness." 
         };
       }
     } catch {
       analysis = { 
-        themes: ["personal growth"], 
-        insight: textContent.substring(0, 200), 
-        suggestion: "Take a moment to acknowledge your feelings" 
+        issues: [{ category: "general", label: "Reflection", description: "Personal growth journey", severity: "low" }],
+        insight: textContent.substring(0, 300), 
+        task: "Take a moment to acknowledge your feelings and what you've written." 
       };
     }
 

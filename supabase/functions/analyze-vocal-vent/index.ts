@@ -28,7 +28,7 @@ Analyze the transcription to identify:
 - Family Conflict (boundaries, manipulation)
 - Career Frustration (job search, workplace stress)
 - Burnout (chronic exhaustion, cynicism)
-- Grief/Loss (bereavement)
+- Grief/Loss (bereavement - ONLY when actual loss occurred)
 - Self-Esteem (negative self-image, comparison)
 - Codependency (people-pleasing, poor boundaries)
 - Perfectionism (unrealistic standards)
@@ -40,21 +40,13 @@ Analyze the transcription to identify:
 Provide a comprehensive analysis with ALL sections filled out substantively:
 
 1. **Summary** (2-3 sentences): What did they share? Reflect back the core content.
-
-2. **Primary Issue**: The main category from the list above. Be accurate - health anxiety is NOT grief, job stress is NOT trauma.
-
+2. **Primary Issue**: The main category from the list above. Be accurate.
 3. **Emotional Tone**: Name the dominant emotions detected.
-
 4. **Stress Triggers**: List specific triggers mentioned with intensity levels.
-
-5. **Reality Check** (3-4 lines): Validate their experience while providing objective perspective. Address their SPECIFIC situation.
-
-6. **Deeper Insight** (3-4 lines): Explain the psychological pattern at play. Why might they be experiencing this? What's underneath?
-
-7. **Big Age Script** (2 lines MAX): A direct, assertive statement they can use. Be specific to their issue, not generic.
-
+5. **Reality Check** (3-4 lines): Validate their experience while providing objective perspective.
+6. **Deeper Insight** (3-4 lines): Explain the psychological pattern at play.
+7. **Big Age Script** (2 lines MAX): A direct, assertive boundary-setting statement specific to their issue. Be blunt when needed.
 8. **Actionable Task** (3-4 lines): ONE concrete step they can take TODAY with clear instructions.
-
 9. **Follow-Up Question**: One thoughtful question to explore deeper.
 
 ### JSON RESPONSE FORMAT
@@ -70,7 +62,7 @@ Provide a comprehensive analysis with ALL sections filled out substantively:
   "followUpQuestion": "One thoughtful question"
 }
 
-CRITICAL: Every section must be substantive and specific to what they shared. No generic responses.`;
+CRITICAL: Every section must be substantive and specific. No generic responses. Return ONLY the JSON object.`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -79,10 +71,10 @@ serve(async (req) => {
 
   try {
     const { transcript, durationSeconds } = await req.json();
-    const HF_TOKEN = Deno.env.get("HF_TOKEN");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
-    if (!HF_TOKEN) {
-      throw new Error("HF_TOKEN is not configured");
+    if (!LOVABLE_API_KEY) {
+      throw new Error("LOVABLE_API_KEY is not configured");
     }
 
     if (!transcript) {
@@ -91,22 +83,20 @@ serve(async (req) => {
 
     console.log("Analyzing vocal vent transcription, duration:", durationSeconds, "seconds");
 
-    const userMessage = `The user spoke for ${durationSeconds} seconds. Analyze their voice transcription and provide comprehensive therapeutic guidance:
+    const userMessage = `The user spoke for ${durationSeconds} seconds. Analyze their voice transcription and provide comprehensive therapeutic guidance. Return ONLY valid JSON:
 
-"${transcript}"
-
-Remember: Identify what they're ACTUALLY struggling with. Every response section must be substantive and specific to their situation.`;
+"${transcript}"`;
 
     const response = await fetch(
-      "https://router.huggingface.co/novita/v3/openai/chat/completions",
+      "https://ai.gateway.lovable.dev/v1/chat/completions",
       {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${HF_TOKEN}`,
+          "Authorization": `Bearer ${LOVABLE_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "meta-llama/Meta-Llama-3-8B-Instruct",
+          model: "google/gemini-2.5-flash",
           messages: [
             { role: "system", content: UNIVERSAL_CLINICAL_FRAMEWORK },
             { role: "user", content: userMessage }
@@ -119,8 +109,8 @@ Remember: Identify what they're ACTUALLY struggling with. Every response section
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("HuggingFace API error:", response.status, errorText);
-      throw new Error(`HuggingFace API error: ${response.status}`);
+      console.error("Lovable AI API error:", response.status, errorText);
+      throw new Error(`AI API error: ${response.status}`);
     }
 
     const data = await response.json();
