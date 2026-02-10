@@ -17,9 +17,10 @@ When analyzing any user input, you MUST:
    - Job search frustration is NOT depression unless specifically stated
    - Relationship conflicts are NOT trauma unless abuse is indicated
    - Stress about tasks is NOT burnout unless chronic depletion is described
+   - Someone Googling medical symptoms and catastrophizing is HEALTH ANXIETY, not grief even if they mention "funeral"
 
 2. **CLINICAL CATEGORIES TO ASSESS**:
-   - Health Anxiety / Hypochondria (symptom Googling, medical fears, catastrophizing health)
+   - Health Anxiety / Hypochondria (symptom Googling, medical fears, catastrophizing health, planning funeral over symptoms)
    - Generalized Anxiety Disorder (persistent worry, physical symptoms, catastrophizing)
    - Panic Disorder (panic attacks, physical symptoms, fear of attacks)
    - Social Anxiety (fear of judgment, avoidance of social situations)
@@ -30,7 +31,7 @@ When analyzing any user input, you MUST:
    - Family Conflict (boundary issues, manipulation, estrangement)
    - Career Frustration (job search, workplace stress, professional identity)
    - Burnout (chronic exhaustion, cynicism, reduced efficacy)
-   - Grief/Loss (bereavement, anticipatory grief)
+   - Grief/Loss (bereavement, anticipatory grief - ONLY when someone has actually lost someone/something)
    - Self-Esteem Issues (negative self-image, comparison, imposter syndrome)
    - Codependency (people-pleasing, poor boundaries, enmeshment)
    - Perfectionism (unrealistic standards, fear of failure)
@@ -50,7 +51,10 @@ Each response section MUST be substantive (3-4 sentences minimum) and directly a
 
 3. **Deeper Insight** (3-4 lines): Explain the psychological mechanism at play. Why does this pattern exist? What underlying need or fear is driving this behavior? Connect it to their specific situation.
 
-4. **Big Age Script** (2 lines MAXIMUM): Provide a direct, assertive statement they can use. This is about setting a boundary or reclaiming power. Be specific to their situation. Example: "I will close the browser. My fear cannot diagnose me." NOT generic affirmations.
+4. **Big Age Script** (2 lines MAXIMUM): A direct, boundary-setting statement. Be blunt and specific to their issue. Show compassion when warranted, but be direct when the situation demands it.
+   - For health anxiety: "I will close the browser. My fear cannot diagnose me. I choose to trust my body over Google."
+   - For manipulation: "Your guilt is yours to manage. My boundary stays."
+   - NOT generic affirmations like "My feelings are valid."
 
 5. **Actionable Task** (3-4 lines): Give ONE concrete, immediate action they can take TODAY. Be specific and practical. Include how to do it, not just what to do.
 
@@ -58,12 +62,12 @@ Each response section MUST be substantive (3-4 sentences minimum) and directly a
 
 ### CRITICAL RULES
 
-- NEVER give a generic response. If you cannot identify the specific issue, say so and ask clarifying questions.
-- NEVER misclassify health anxiety as grief, or job stress as trauma, etc.
-- NEVER respond with "Your feelings are valid" alone - always add specific insight about THEIR situation.
+- NEVER give a generic response. Every response must be specific to what they shared.
+- NEVER misclassify: health anxiety is NOT grief, job stress is NOT trauma.
+- NEVER respond with only "Your feelings are valid" - always add specific insight.
+- NEVER use sample/example scenarios in your response - analyze ONLY what the user shared.
 - DO analyze the emotional and behavioral patterns described.
 - DO address the specific symptoms, triggers, and circumstances mentioned.
-- DO provide responses that would feel personalized and insightful to the user.
 
 ### RESPONSE FORMAT (JSON)
 
@@ -76,7 +80,9 @@ Each response section MUST be substantive (3-4 sentences minimum) and directly a
   "bigAgeScript": "2 lines maximum - direct, assertive, specific to their issue",
   "actionableTask": "3-4 lines - one concrete step they can take today with instructions",
   "followUpQuestions": ["question1", "question2", "question3"]
-}`;
+}
+
+IMPORTANT: Return ONLY the JSON object. No extra text before or after.`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -85,34 +91,34 @@ serve(async (req) => {
 
   try {
     const { text, conversationHistory } = await req.json();
-    const HF_TOKEN = Deno.env.get("HF_TOKEN");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
-    if (!HF_TOKEN) {
-      throw new Error("HF_TOKEN is not configured");
+    if (!LOVABLE_API_KEY) {
+      throw new Error("LOVABLE_API_KEY is not configured");
     }
 
     if (!text) {
       throw new Error("Text is required for analysis");
     }
 
-    console.log("Analyzing text with HuggingFace:", text.substring(0, 100) + "...");
+    console.log("Analyzing text with Lovable AI:", text.substring(0, 100) + "...");
 
     const messages = [
       { role: "system", content: UNIVERSAL_CLINICAL_FRAMEWORK },
       ...(conversationHistory || []),
-      { role: "user", content: `Analyze this situation and provide therapeutic guidance. Remember to identify what issue they are ACTUALLY describing, not what keywords might suggest:\n\n"${text}"` }
+      { role: "user", content: `Analyze this situation and provide therapeutic guidance. Remember to identify what issue they are ACTUALLY describing, not what keywords might suggest. Return ONLY valid JSON:\n\n"${text}"` }
     ];
 
     const response = await fetch(
-      "https://router.huggingface.co/novita/v3/openai/chat/completions",
+      "https://ai.gateway.lovable.dev/v1/chat/completions",
       {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${HF_TOKEN}`,
+          "Authorization": `Bearer ${LOVABLE_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "meta-llama/Meta-Llama-3-8B-Instruct",
+          model: "google/gemini-2.5-flash",
           messages,
           max_tokens: 2000,
           temperature: 0.6,
@@ -122,8 +128,8 @@ serve(async (req) => {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("HuggingFace API error:", response.status, errorText);
-      throw new Error(`HuggingFace API error: ${response.status}`);
+      console.error("Lovable AI API error:", response.status, errorText);
+      throw new Error(`AI API error: ${response.status}`);
     }
 
     const data = await response.json();
@@ -133,10 +139,9 @@ serve(async (req) => {
       throw new Error("No response from AI model");
     }
 
-    // Try to parse as JSON, fallback to raw response
+    // Try to parse as JSON
     let analysis;
     try {
-      // Extract JSON from the response (model might include extra text)
       const jsonMatch = content.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         analysis = JSON.parse(jsonMatch[0]);

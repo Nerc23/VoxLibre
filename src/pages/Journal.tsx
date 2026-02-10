@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { detectIssues, therapeuticResponses, type DetectedIssue } from "@/lib/issueAnalysis";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 interface JournalEntry {
   id: string;
@@ -128,30 +130,49 @@ export default function Journal() {
     if (!selectedEntry || !editAllowAI) return;
     
     setIsAnalyzing(true);
-    await new Promise(resolve => setTimeout(resolve, 1500));
     
-    const issues = detectIssues(editContent);
-    const primaryIssue = issues[0];
-    const response = primaryIssue ? therapeuticResponses[primaryIssue.category] : null;
+    try {
+      const { data, error } = await supabase.functions.invoke("analyze-journal", {
+        body: { content: editContent || selectedEntry.content }
+      });
+
+      let analysis;
+      if (error || !data?.success) {
+        console.error("Journal analysis error:", error || data?.error);
+        // Fallback to local analysis
+        const issues = detectIssues(editContent || selectedEntry.content);
+        const primaryIssue = issues[0];
+        const response = primaryIssue ? therapeuticResponses[primaryIssue.category] : null;
+        analysis = {
+          issues,
+          insight: response?.insight || "Take time to reflect on your feelings. Writing them down is a powerful first step.",
+          task: response?.task || "Continue journaling regularly. Consistent reflection builds self-awareness."
+        };
+      } else {
+        analysis = {
+          issues: data.analysis.issues || detectIssues(editContent || selectedEntry.content),
+          insight: data.analysis.insight || "Take time to reflect on your feelings.",
+          task: data.analysis.task || "Continue journaling regularly."
+        };
+      }
+
+      const updatedEntry: JournalEntry = {
+        ...selectedEntry,
+        analysis,
+        allowAIAnalysis: editAllowAI,
+        title: editTitle || selectedEntry.title,
+        content: editContent,
+        updatedAt: new Date()
+      };
+
+      setEntries(prev => prev.map(e => e.id === selectedEntry.id ? updatedEntry : e));
+      setSelectedEntry(updatedEntry);
+      setShowAnalysis(true);
+    } catch (err) {
+      console.error("Analysis failed:", err);
+      toast.error("Analysis failed. Please try again.");
+    }
     
-    const analysis = {
-      issues,
-      insight: response?.insight || "Take time to reflect on your feelings. Writing them down is a powerful first step.",
-      task: response?.task || "Continue journaling regularly. Consistent reflection builds self-awareness."
-    };
-
-    const updatedEntry: JournalEntry = {
-      ...selectedEntry,
-      analysis,
-      allowAIAnalysis: editAllowAI,
-      title: editTitle || selectedEntry.title,
-      content: editContent,
-      updatedAt: new Date()
-    };
-
-    setEntries(prev => prev.map(e => e.id === selectedEntry.id ? updatedEntry : e));
-    setSelectedEntry(updatedEntry);
-    setShowAnalysis(true);
     setIsAnalyzing(false);
   };
 

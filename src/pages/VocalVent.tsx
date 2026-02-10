@@ -36,6 +36,9 @@ export default function VocalVent() {
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const isRecordingRef = useRef(false);
+  const isPausedRef = useRef(false);
+  const transcriptRef = useRef("");
 
   const MAX_RECORDING_TIME = 300; // 5 minutes in seconds
 
@@ -98,14 +101,16 @@ export default function VocalVent() {
       recognition.onresult = (event) => {
         let interimTranscript = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
-          const transcript = event.results[i][0].transcript;
+          const t = event.results[i][0].transcript;
           if (event.results[i].isFinal) {
-            finalTranscript += transcript + " ";
+            finalTranscript += t + " ";
           } else {
-            interimTranscript += transcript;
+            interimTranscript += t;
           }
         }
-        setTranscript(finalTranscript + interimTranscript);
+        const fullTranscript = finalTranscript + interimTranscript;
+        transcriptRef.current = fullTranscript;
+        setTranscript(fullTranscript);
       };
 
       recognition.onerror = (event) => {
@@ -116,8 +121,8 @@ export default function VocalVent() {
       };
 
       recognition.onend = () => {
-        // Restart if still recording
-        if (isRecording && !isPaused && recordingTime < MAX_RECORDING_TIME) {
+        // Restart if still recording and not paused
+        if (isRecordingRef.current && !isPausedRef.current) {
           try {
             recognition.start();
           } catch (e) {
@@ -129,9 +134,12 @@ export default function VocalVent() {
       recognitionRef.current = recognition;
       recognition.start();
 
+      isRecordingRef.current = true;
       setIsRecording(true);
       setIsPaused(false);
+      isPausedRef.current = false;
       setTranscript("");
+      transcriptRef.current = "";
 
       // Start timer
       timerRef.current = setInterval(() => {
@@ -167,6 +175,8 @@ export default function VocalVent() {
   };
 
   const stopRecording = () => {
+    isRecordingRef.current = false;
+    isPausedRef.current = false;
     if (recognitionRef.current) {
       recognitionRef.current.stop();
     }
@@ -178,38 +188,34 @@ export default function VocalVent() {
     if (timerRef.current) clearInterval(timerRef.current);
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     setWaveformBars(Array(20).fill(0.3));
-    
-    // If there's a transcript, we can proceed to analysis
-    if (transcript.trim()) {
-      // Keep the transcript for processing
-    }
   };
 
   const togglePause = () => {
     if (isPaused) {
       // Resume recording
+      isPausedRef.current = false;
+      setIsPaused(false);
       try {
         recognitionRef.current?.start();
-        // Resume timer
-        timerRef.current = setInterval(() => {
-          setRecordingTime((prev) => {
-            if (prev >= MAX_RECORDING_TIME) {
-              stopRecording();
-              return prev;
-            }
-            return prev + 1;
-          });
-        }, 1000);
       } catch (e) {
         console.error("Error resuming recognition:", e);
       }
-      setIsPaused(false);
+      // Resume timer
+      timerRef.current = setInterval(() => {
+        setRecordingTime((prev) => {
+          if (prev >= MAX_RECORDING_TIME) {
+            stopRecording();
+            return prev;
+          }
+          return prev + 1;
+        });
+      }, 1000);
     } else {
       // Pause recording
-      recognitionRef.current?.stop();
-      // Pause timer
-      if (timerRef.current) clearInterval(timerRef.current);
+      isPausedRef.current = true;
       setIsPaused(true);
+      recognitionRef.current?.stop();
+      if (timerRef.current) clearInterval(timerRef.current);
     }
   };
 
