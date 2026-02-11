@@ -168,6 +168,20 @@ export default function Journal() {
       setEntries(prev => prev.map(e => e.id === selectedEntry.id ? updatedEntry : e));
       setSelectedEntry(updatedEntry);
       setShowAnalysis(true);
+
+      // Log activity
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          await supabase.from("activity_log").insert({
+            user_id: user.id,
+            activity_type: "journal",
+            description: `Journal Analysis: ${editTitle || "Untitled Entry"}`,
+          });
+        }
+      } catch (logErr) {
+        console.error("Activity log error:", logErr);
+      }
     } catch (err) {
       console.error("Analysis failed:", err);
       toast.error("Analysis failed. Please try again.");

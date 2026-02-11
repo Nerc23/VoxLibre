@@ -109,6 +109,20 @@ export default function FOGAnalyzer() {
           actionableTask: ai.actionableTask || ai.task || "Take 5 minutes today to write down what you're feeling without judgment.",
           originalInput: inputText,
         });
+
+        // Log activity
+        try {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (user) {
+            await supabase.from("activity_log").insert({
+              user_id: user.id,
+              activity_type: "analysis",
+              description: `Issue Analysis: ${aiIssues[0]?.label || "General concern"}`,
+            });
+          }
+        } catch (logErr) {
+          console.error("Activity log error:", logErr);
+        }
       } else {
         throw new Error("Invalid AI response");
       }
