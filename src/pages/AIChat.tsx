@@ -33,14 +33,20 @@ const suggestedPrompts = [
   "Help me prepare for a difficult conversation",
 ];
 
+const WELCOME_MESSAGE = `Hello, I'm your VoxLibre Resilience Coach. I'm here to help you identify emotional patterns, set healthy boundaries, and provide support for whatever you're going through.
+
+Whether it's anxiety, relationship struggles, grief, burnout, job search frustration, or feeling stuck—I'm here to listen without judgment.
+
+**What's on your mind today?**`;
+
 export default function AIChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [analyzerContext, setAnalyzerContext] = useState<AnalyzerContext | null>(null);
+  const [contextAutoSent, setContextAutoSent] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Check for context from Issue Analyzer on mount
   useEffect(() => {
     const contextStr = sessionStorage.getItem('analyzerContext');
     if (contextStr) {
@@ -49,14 +55,24 @@ export default function AIChat() {
         setAnalyzerContext(context);
         sessionStorage.removeItem('analyzerContext');
 
-        // Create welcome message with context
-        const contextualWelcome: Message = {
-          id: "welcome-context",
+        // Show the standard welcome first, then auto-send the question as a user message
+        const welcome: Message = {
+          id: "welcome",
           role: "assistant",
-          content: generateContextualWelcome(context),
+          content: WELCOME_MESSAGE,
           timestamp: new Date(),
         };
-        setMessages([contextualWelcome]);
+        setMessages([welcome]);
+
+        // Auto-send the analyzer question after a brief delay
+        setTimeout(() => {
+          const questionText = `From my earlier analysis, I'd like to explore this question: "${context.question}"
+
+For context, here's what I was dealing with: ${context.originalInput.substring(0, 300)}${context.originalInput.length > 300 ? '...' : ''}`;
+          
+          autoSendMessage(questionText, [welcome]);
+        }, 800);
+        setContextAutoSent(true);
       } catch (e) {
         setMessages([getDefaultWelcome()]);
       }
@@ -68,22 +84,49 @@ export default function AIChat() {
   const getDefaultWelcome = (): Message => ({
     id: "welcome",
     role: "assistant",
-    content: "Hello, I'm your VoxLibre Resilience Coach. I'm here to help you identify emotional patterns, set healthy boundaries, and provide support for whatever you're going through.\n\nWhether it's anxiety, relationship struggles, grief, burnout, job search frustration, or feeling stuck—I'm here to listen without judgment.\n\n**What's on your mind today?**",
+    content: WELCOME_MESSAGE,
     timestamp: new Date(),
   });
 
-  const generateContextualWelcome = (context: AnalyzerContext): string => {
-    const primaryIssue = context.detectedIssues[0];
-    const issueLabel = primaryIssue?.label || "your situation";
+  const autoSendMessage = async (text: string, currentMessages: Message[]) => {
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      role: "user",
+      content: text,
+      timestamp: new Date(),
+    };
 
-    return `I see you came from the Issue Analyzer with a question about **${issueLabel}**.
+    setMessages(prev => [...prev, userMessage]);
+    setIsLoading(true);
 
-**Your question:** "${context.question}"
+    try {
+      const conversationHistory = [{ role: "user" as const, content: text }];
 
-**Based on your situation:**
-${context.originalInput.substring(0, 200)}${context.originalInput.length > 200 ? '...' : ''}
+      const { data, error } = await supabase.functions.invoke("ai-therapy-chat", {
+        body: { messages: conversationHistory }
+      });
 
-Let me provide some guidance. Feel free to share more details or ask follow-up questions.`;
+      if (error) throw error;
+
+      const assistantMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: data?.message || "I'm here to listen. Could you tell me more about what you're experiencing?",
+        timestamp: new Date(),
+      };
+
+      setMessages(prev => [...prev, assistantMessage]);
+    } catch (error) {
+      console.error("Error:", error);
+      const fallback: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: "I hear you, and I want to make sure I give this the attention it deserves. Could you tell me a bit more about what's been happening? What feels most pressing right now?",
+        timestamp: new Date(),
+      };
+      setMessages(prev => [...prev, fallback]);
+    }
+    setIsLoading(false);
   };
 
   const scrollToBottom = () => {
@@ -110,7 +153,6 @@ Let me provide some guidance. Feel free to share more details or ask follow-up q
     setIsLoading(true);
 
     try {
-      // Build conversation history for API
       const conversationHistory = messages
         .filter(m => m.id !== "welcome" && m.id !== "welcome-context")
         .map(m => ({
@@ -124,9 +166,7 @@ Let me provide some guidance. Feel free to share more details or ask follow-up q
         body: { messages: conversationHistory }
       });
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
@@ -138,13 +178,11 @@ Let me provide some guidance. Feel free to share more details or ask follow-up q
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (error) {
       console.error("Error sending message:", error);
-      toast.error("Failed to get a response. Please try again.");
-      
-      // Fallback response
+      // Don't show generic error - provide a meaningful therapeutic fallback
       const fallbackMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: "I apologize, but I'm having trouble connecting right now. Please try again in a moment. Remember, if you're in crisis, please contact SADAG at 0800 567 567.",
+        content: "I want to make sure I give your message the thoughtful response it deserves. Could you share a bit more about what's on your mind? Sometimes putting things into words—even imperfectly—can help us understand what we're really feeling.\n\nI'm here, and I'm listening. Take your time.",
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, fallbackMessage]);
@@ -255,8 +293,8 @@ Let me provide some guidance. Feel free to share more details or ask follow-up q
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Suggested Prompts */}
-          {messages.length <= 2 && !analyzerContext && (
+          {/* Suggested Prompts - only show when no analyzer context and few messages */}
+          {messages.length <= 1 && !analyzerContext && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}

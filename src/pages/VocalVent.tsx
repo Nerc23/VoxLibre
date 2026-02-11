@@ -188,6 +188,7 @@ export default function VocalVent() {
     if (timerRef.current) clearInterval(timerRef.current);
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     setWaveformBars(Array(20).fill(0.3));
+    // Don't auto-analyze - show the Analyze button instead
   };
 
   const togglePause = () => {
@@ -252,6 +253,20 @@ export default function VocalVent() {
           actionableTask: analysis.actionableTask || "Take a few deep breaths and acknowledge what you've expressed.",
           followUpQuestion: analysis.followUpQuestion || "What would feel like a small step forward from here?",
         });
+
+        // Log activity
+        try {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (user) {
+            await supabase.from("activity_log").insert({
+              user_id: user.id,
+              activity_type: "vent",
+              description: `Vocal Vent: ${analysis.primaryIssue || "Voice session"} (${formatTime(recordingTime)})`,
+            });
+          }
+        } catch (logErr) {
+          console.error("Activity log error:", logErr);
+        }
       } else {
         throw new Error("Invalid response from analysis");
       }

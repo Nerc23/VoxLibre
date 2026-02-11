@@ -24,19 +24,44 @@ export default function ResetPassword() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [isValidLink, setIsValidLink] = useState(true);
+  const [isValidLink, setIsValidLink] = useState<boolean | null>(null);
   const [errors, setErrors] = useState<{ password?: string; confirmPassword?: string }>({});
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Check if we have a valid recovery session
+    // Supabase handles the token exchange automatically when the page loads
+    // We just need to check if there's a valid session with a recovery event
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsValidLink(true);
+      }
+    });
+
+    // Also check hash params for immediate validation
     const hashParams = new URLSearchParams(window.location.hash.substring(1));
-    const accessToken = hashParams.get('access_token');
-    const type = hashParams.get('type');
-    
-    if (!accessToken || type !== 'recovery') {
-      setIsValidLink(false);
+    const searchParams = new URLSearchParams(window.location.search);
+    const accessToken = hashParams.get('access_token') || searchParams.get('access_token');
+    const type = hashParams.get('type') || searchParams.get('type');
+    const code = searchParams.get('code');
+
+    // If we have a code or access_token with recovery type, it's valid
+    if (code || (accessToken && type === 'recovery')) {
+      setIsValidLink(true);
+    } else {
+      // Check if we already have a session (user clicked the link and Supabase processed it)
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session) {
+          setIsValidLink(true);
+        } else {
+          // Wait a moment for the auth state change event
+          setTimeout(() => {
+            setIsValidLink(prev => prev === null ? false : prev);
+          }, 2000);
+        }
+      });
     }
+
+    return () => subscription.unsubscribe();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -68,7 +93,6 @@ export default function ResetPassword() {
       setIsSuccess(true);
       toast.success("Password updated successfully!");
       
-      // Redirect to dashboard after 2 seconds
       setTimeout(() => {
         navigate("/dashboard");
       }, 2000);
@@ -78,6 +102,18 @@ export default function ResetPassword() {
 
     setIsLoading(false);
   };
+
+  // Still loading / checking validity
+  if (isValidLink === null) {
+    return (
+      <div className="min-h-screen gradient-calm flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto mb-4" />
+          <p className="text-muted-foreground">Verifying reset link...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isValidLink) {
     return (
