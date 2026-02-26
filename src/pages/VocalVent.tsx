@@ -94,7 +94,9 @@ export default function VocalVent() {
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.lang = 'en-US';
+      recognition.maxAlternatives = 3;
+      // Use broad English to support all dialects/accents (US, UK, ZA, AU, etc.)
+      recognition.lang = 'en';
 
       let finalTranscript = "";
 
