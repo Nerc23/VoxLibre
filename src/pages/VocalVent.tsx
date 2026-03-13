@@ -3,7 +3,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale } from "lucide-react";
+import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale, Globe } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -30,6 +30,7 @@ export default function VocalVent() {
   const [waveformBars, setWaveformBars] = useState<number[]>(Array(20).fill(0.3));
   const [micPermission, setMicPermission] = useState<"prompt" | "granted" | "denied">("prompt");
   const [speechSupported, setSpeechSupported] = useState(true);
+  const [detectedLanguage, setDetectedLanguage] = useState<string>("");
   
   const recognitionRef = useRef<any>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -95,8 +96,11 @@ export default function VocalVent() {
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 3;
-      // Use broad English to support all dialects/accents (US, UK, ZA, AU, etc.)
-      recognition.lang = 'en';
+      
+      // Auto-detect user's browser/system language for region-aware recognition
+      const browserLang = navigator.language || navigator.languages?.[0] || 'en-US';
+      recognition.lang = browserLang;
+      setDetectedLanguage(browserLang);
 
       let finalTranscript = "";
 
@@ -234,7 +238,8 @@ export default function VocalVent() {
       const { data, error } = await supabase.functions.invoke("analyze-vocal-vent", {
         body: { 
           transcript: transcript.trim(),
-          durationSeconds: recordingTime
+          durationSeconds: recordingTime,
+          detectedLanguage: detectedLanguage || navigator.language || 'en-US'
         }
       });
 
@@ -455,9 +460,17 @@ export default function VocalVent() {
 
                 {/* Status */}
                 {isRecording && (
-                  <p className="text-center text-sm text-muted-foreground mt-6">
-                    {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
-                  </p>
+                  <div className="text-center mt-6 space-y-1">
+                    <p className="text-sm text-muted-foreground">
+                      {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
+                    </p>
+                    {detectedLanguage && !isPaused && (
+                      <p className="text-xs text-muted-foreground/70 flex items-center justify-center gap-1">
+                        <Globe className="w-3 h-3" />
+                        Listening in: {detectedLanguage}
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {/* Permission prompt */}
