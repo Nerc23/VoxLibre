@@ -3,7 +3,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale, Globe } from "lucide-react";
+import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -487,7 +487,7 @@ export default function VocalVent() {
                       </Button>
                       <Button onClick={processTranscript} className="shadow-glow">
                         <Upload className="w-4 h-4 mr-2" />
-                        Analyze Recording
+                        Analyse
                       </Button>
                     </>
                   )}
@@ -506,12 +506,6 @@ export default function VocalVent() {
                     <p className="text-sm text-muted-foreground">
                       {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
                     </p>
-                    {detectedLanguage && !isPaused && (
-                      <p className="text-xs text-muted-foreground/70 flex items-center justify-center gap-1">
-                        <Globe className="w-3 h-3" />
-                        Listening in: {detectedLanguage}
-                      </p>
-                    )}
                   </div>
                 )}
 
