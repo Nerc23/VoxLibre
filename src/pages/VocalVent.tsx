@@ -506,12 +506,6 @@ export default function VocalVent() {
                     <p className="text-sm text-muted-foreground">
                       {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
                     </p>
-                    {detectedLanguage && !isPaused && (
-                      <p className="text-xs text-muted-foreground/70 flex items-center justify-center gap-1">
-                        <Globe className="w-3 h-3" />
-                        Listening in: {detectedLanguage}
-                      </p>
-                    )}
                   </div>
                 )}
 
