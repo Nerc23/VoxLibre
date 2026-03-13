@@ -96,8 +96,11 @@ export default function VocalVent() {
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 3;
-      // Use broad English to support all dialects/accents (US, UK, ZA, AU, etc.)
-      recognition.lang = 'en';
+      
+      // Auto-detect user's browser/system language for region-aware recognition
+      const browserLang = navigator.language || navigator.languages?.[0] || 'en-US';
+      recognition.lang = browserLang;
+      setDetectedLanguage(browserLang);
 
       let finalTranscript = "";
 
