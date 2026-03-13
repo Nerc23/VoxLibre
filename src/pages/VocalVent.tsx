@@ -3,7 +3,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale } from "lucide-react";
+import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale, Globe } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
