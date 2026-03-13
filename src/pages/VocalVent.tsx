@@ -460,9 +460,17 @@ export default function VocalVent() {
 
                 {/* Status */}
                 {isRecording && (
-                  <p className="text-center text-sm text-muted-foreground mt-6">
-                    {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
-                  </p>
+                  <div className="text-center mt-6 space-y-1">
+                    <p className="text-sm text-muted-foreground">
+                      {isPaused ? "Recording paused" : "Recording... Speak freely, we're listening"}
+                    </p>
+                    {detectedLanguage && !isPaused && (
+                      <p className="text-xs text-muted-foreground/70 flex items-center justify-center gap-1">
+                        <Globe className="w-3 h-3" />
+                        Listening in: {detectedLanguage}
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {/* Permission prompt */}
