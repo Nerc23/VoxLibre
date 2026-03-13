@@ -119,10 +119,18 @@ export default function VocalVent() {
         setTranscript(fullTranscript);
       };
 
-      recognition.onerror = (event) => {
+      recognition.onerror = (event: any) => {
         console.error("Speech recognition error:", event.error);
-        if (event.error === "not-allowed") {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
           setMicPermission("denied");
+          toast.error("Microphone access denied. Please enable it in your browser settings.");
+        } else if (event.error === "no-speech") {
+          // Don't stop — just keep listening silently
+          console.log("No speech detected, continuing to listen...");
+        } else if (event.error === "network") {
+          toast.error("Network error during speech recognition. Please check your connection.");
+        } else if (event.error === "audio-capture") {
+          toast.error("No microphone detected. Please connect a microphone and try again.");
         }
       };
 
