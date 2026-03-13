@@ -85,7 +85,7 @@ serve(async (req) => {
   }
 
   try {
-    const { transcript, durationSeconds } = await req.json();
+    const { transcript, durationSeconds, detectedLanguage } = await req.json();
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
     if (!LOVABLE_API_KEY) {
@@ -96,9 +96,10 @@ serve(async (req) => {
       throw new Error("Transcript is required for analysis");
     }
 
-    console.log("Analyzing vocal vent transcription, duration:", durationSeconds, "seconds");
+    const langCode = detectedLanguage || "en-US";
+    console.log("Analyzing vocal vent transcription, duration:", durationSeconds, "seconds, language:", langCode);
 
-    const userMessage = `The user spoke for ${durationSeconds} seconds. Analyze their voice transcription and provide comprehensive therapeutic guidance. Return ONLY valid JSON:
+    const userMessage = `The user spoke for ${durationSeconds} seconds. Their browser language is "${langCode}" — factor this into understanding their dialect, slang, and cultural expressions. Analyze their voice transcription and provide comprehensive therapeutic guidance. Return ONLY valid JSON:
 
 "${transcript}"`;
 
