@@ -30,6 +30,7 @@ export default function VocalVent() {
   const [waveformBars, setWaveformBars] = useState<number[]>(Array(20).fill(0.3));
   const [micPermission, setMicPermission] = useState<"prompt" | "granted" | "denied">("prompt");
   const [speechSupported, setSpeechSupported] = useState(true);
+  const [detectedLanguage, setDetectedLanguage] = useState<string>("");
   
   const recognitionRef = useRef<any>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
