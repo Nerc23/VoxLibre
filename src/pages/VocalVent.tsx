@@ -119,10 +119,18 @@ export default function VocalVent() {
         setTranscript(fullTranscript);
       };
 
-      recognition.onerror = (event) => {
+      recognition.onerror = (event: any) => {
         console.error("Speech recognition error:", event.error);
-        if (event.error === "not-allowed") {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
           setMicPermission("denied");
+          toast.error("Microphone access denied. Please enable it in your browser settings.");
+        } else if (event.error === "no-speech") {
+          // Don't stop — just keep listening silently
+          console.log("No speech detected, continuing to listen...");
+        } else if (event.error === "network") {
+          toast.error("Network error during speech recognition. Please check your connection.");
+        } else if (event.error === "audio-capture") {
+          toast.error("No microphone detected. Please connect a microphone and try again.");
         }
       };
 
@@ -181,32 +189,56 @@ export default function VocalVent() {
   };
 
   const stopRecording = () => {
+    // Update refs FIRST to prevent race conditions in onend handler
     isRecordingRef.current = false;
     isPausedRef.current = false;
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
+    
+    // Stop recognition safely
+    try {
+      recognitionRef.current?.stop();
+    } catch (e) {
+      console.error("Error stopping recognition:", e);
     }
+    recognitionRef.current = null;
+    
+    // Stop media stream
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
     }
+    
+    // Update state
     setIsRecording(false);
     setIsPaused(false);
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+    
+    // Clear timers and animations
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
     setWaveformBars(Array(20).fill(0.3));
     // Don't auto-analyze - show the Analyze button instead
   };
 
   const togglePause = () => {
     if (isPaused) {
-      // Resume recording
+      // Resume recording — update refs BEFORE starting recognition
       isPausedRef.current = false;
       setIsPaused(false);
+      
+      // Clear any existing timer first to prevent race conditions
+      if (timerRef.current) clearInterval(timerRef.current);
+      
       try {
         recognitionRef.current?.start();
       } catch (e) {
         console.error("Error resuming recognition:", e);
       }
+      
       // Resume timer
       timerRef.current = setInterval(() => {
         setRecordingTime((prev) => {
@@ -218,11 +250,21 @@ export default function VocalVent() {
         });
       }, 1000);
     } else {
-      // Pause recording
+      // Pause recording — update refs BEFORE stopping recognition
       isPausedRef.current = true;
       setIsPaused(true);
-      recognitionRef.current?.stop();
-      if (timerRef.current) clearInterval(timerRef.current);
+      
+      // Clear timer first to prevent race conditions
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      
+      try {
+        recognitionRef.current?.stop();
+      } catch (e) {
+        console.error("Error pausing recognition:", e);
+      }
     }
   };
 
