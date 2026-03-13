@@ -487,7 +487,7 @@ export default function VocalVent() {
                       </Button>
                       <Button onClick={processTranscript} className="shadow-glow">
                         <Upload className="w-4 h-4 mr-2" />
-                        Analyze Recording
+                        Analyse
                       </Button>
                     </>
                   )}
