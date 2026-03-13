@@ -207,14 +207,19 @@ export default function VocalVent() {
 
   const togglePause = () => {
     if (isPaused) {
-      // Resume recording
+      // Resume recording — update refs BEFORE starting recognition
       isPausedRef.current = false;
       setIsPaused(false);
+      
+      // Clear any existing timer first to prevent race conditions
+      if (timerRef.current) clearInterval(timerRef.current);
+      
       try {
         recognitionRef.current?.start();
       } catch (e) {
         console.error("Error resuming recognition:", e);
       }
+      
       // Resume timer
       timerRef.current = setInterval(() => {
         setRecordingTime((prev) => {
@@ -226,11 +231,21 @@ export default function VocalVent() {
         });
       }, 1000);
     } else {
-      // Pause recording
+      // Pause recording — update refs BEFORE stopping recognition
       isPausedRef.current = true;
       setIsPaused(true);
-      recognitionRef.current?.stop();
-      if (timerRef.current) clearInterval(timerRef.current);
+      
+      // Clear timer first to prevent race conditions
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      
+      try {
+        recognitionRef.current?.stop();
+      } catch (e) {
+        console.error("Error pausing recognition:", e);
+      }
     }
   };
 
