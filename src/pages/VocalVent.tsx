@@ -189,18 +189,37 @@ export default function VocalVent() {
   };
 
   const stopRecording = () => {
+    // Update refs FIRST to prevent race conditions in onend handler
     isRecordingRef.current = false;
     isPausedRef.current = false;
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
+    
+    // Stop recognition safely
+    try {
+      recognitionRef.current?.stop();
+    } catch (e) {
+      console.error("Error stopping recognition:", e);
     }
+    recognitionRef.current = null;
+    
+    // Stop media stream
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
     }
+    
+    // Update state
     setIsRecording(false);
     setIsPaused(false);
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+    
+    // Clear timers and animations
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
     setWaveformBars(Array(20).fill(0.3));
     // Don't auto-analyze - show the Analyze button instead
   };
