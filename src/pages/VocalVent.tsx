@@ -238,7 +238,8 @@ export default function VocalVent() {
       const { data, error } = await supabase.functions.invoke("analyze-vocal-vent", {
         body: { 
           transcript: transcript.trim(),
-          durationSeconds: recordingTime
+          durationSeconds: recordingTime,
+          detectedLanguage: detectedLanguage || navigator.language || 'en-US'
         }
       });
 
