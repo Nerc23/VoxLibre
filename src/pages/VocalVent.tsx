@@ -665,9 +665,19 @@ export default function VocalVent() {
                     iconBg="bg-fog-guilt/10"
                     iconColor="text-fog-guilt"
                   >
-                    <p className="text-foreground leading-relaxed italic">
-                      "{result.followUpQuestion}"
+                    <button
+                      onClick={() => handleQuestionClick(result.followUpQuestion)}
+                      className="w-full text-left p-3 rounded-xl bg-muted/50 hover:bg-muted transition-colors flex items-start justify-between gap-3 group"
+                    >
+                      <span className="text-foreground leading-relaxed italic">
+                        "{result.followUpQuestion}"
+                      </span>
+                      <ArrowRight className="w-4 h-4 mt-1 shrink-0 text-primary group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Tap the question to explore it with AI Therapy.
                     </p>
+
                   </ResultCard>
 
                   {/* Actions */}
