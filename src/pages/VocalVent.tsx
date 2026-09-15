@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale } from "lucide-react";
+import { Mic, Square, Play, Pause, Upload, Loader2, AlertCircle, TrendingUp, User, Sparkles, Phone, Brain, Heart, Scale, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+
 
 interface VocalVentResult {
   summary: string;
@@ -21,6 +23,7 @@ interface VocalVentResult {
 }
 
 export default function VocalVent() {
+  const navigate = useNavigate();
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -221,8 +224,18 @@ export default function VocalVent() {
       animationFrameRef.current = null;
     }
     setWaveformBars(Array(20).fill(0.3));
-    // Don't auto-analyze - show the Analyze button instead
+
+    // Make sure the final transcript is reflected in the UI
+    const captured = transcriptRef.current.trim();
+    setTranscript(captured);
+
+    if (!captured) {
+      toast.error("We couldn't hear anything. Check your microphone and try recording again.");
+    } else {
+      toast.success("Recording stopped. Tap Analyse when you're ready.");
+    }
   };
+
 
   const togglePause = () => {
     if (isPaused) {
@@ -233,11 +246,20 @@ export default function VocalVent() {
       // Clear any existing timer first to prevent race conditions
       if (timerRef.current) clearInterval(timerRef.current);
       
-      try {
-        recognitionRef.current?.start();
-      } catch (e) {
-        console.error("Error resuming recognition:", e);
-      }
+      // Recognition may still be shutting down — retry briefly if it isn't ready
+      const tryResume = (attempt = 0) => {
+        try {
+          recognitionRef.current?.start();
+        } catch (e) {
+          if (attempt < 5) {
+            setTimeout(() => tryResume(attempt + 1), 200);
+          } else {
+            console.error("Error resuming recognition:", e);
+          }
+        }
+      };
+      tryResume();
+
       
       // Resume timer
       timerRef.current = setInterval(() => {
@@ -303,10 +325,17 @@ export default function VocalVent() {
           followUpQuestion: analysis.followUpQuestion || "What would feel like a small step forward from here?",
         });
 
-        // Log activity
+        // Save the session and log activity
         try {
           const { data: { user } } = await supabase.auth.getUser();
           if (user) {
+            await supabase.from("vocal_vents").insert({
+              user_id: user.id,
+              transcript: transcript.trim(),
+              duration_seconds: recordingTime,
+              analysis: JSON.stringify(analysis),
+              detected_issues: analysis.stressTriggers || [],
+            });
             await supabase.from("activity_log").insert({
               user_id: user.id,
               activity_type: "vent",
@@ -314,8 +343,9 @@ export default function VocalVent() {
             });
           }
         } catch (logErr) {
-          console.error("Activity log error:", logErr);
+          console.error("Save/activity log error:", logErr);
         }
+
       } else {
         throw new Error("Invalid response from analysis");
       }
@@ -329,9 +359,21 @@ export default function VocalVent() {
 
   const resetRecording = () => {
     setTranscript("");
+    transcriptRef.current = "";
     setResult(null);
     setRecordingTime(0);
   };
+
+  const handleQuestionClick = (question: string) => {
+    sessionStorage.setItem('analyzerContext', JSON.stringify({
+      fromAnalyzer: true,
+      originalInput: transcript.trim(),
+      question,
+      detectedIssues: result?.primaryIssue ? [result.primaryIssue] : [],
+    }));
+    navigate('/chat');
+  };
+
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -623,9 +665,19 @@ export default function VocalVent() {
                     iconBg="bg-fog-guilt/10"
                     iconColor="text-fog-guilt"
                   >
-                    <p className="text-foreground leading-relaxed italic">
-                      "{result.followUpQuestion}"
+                    <button
+                      onClick={() => handleQuestionClick(result.followUpQuestion)}
+                      className="w-full text-left p-3 rounded-xl bg-muted/50 hover:bg-muted transition-colors flex items-start justify-between gap-3 group"
+                    >
+                      <span className="text-foreground leading-relaxed italic">
+                        "{result.followUpQuestion}"
+                      </span>
+                      <ArrowRight className="w-4 h-4 mt-1 shrink-0 text-primary group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Tap the question to explore it with AI Therapy.
                     </p>
+
                   </ResultCard>
 
                   {/* Actions */}
