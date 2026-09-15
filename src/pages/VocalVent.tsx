@@ -325,10 +325,17 @@ export default function VocalVent() {
           followUpQuestion: analysis.followUpQuestion || "What would feel like a small step forward from here?",
         });
 
-        // Log activity
+        // Save the session and log activity
         try {
           const { data: { user } } = await supabase.auth.getUser();
           if (user) {
+            await supabase.from("vocal_vents").insert({
+              user_id: user.id,
+              transcript: transcript.trim(),
+              duration_seconds: recordingTime,
+              analysis: JSON.stringify(analysis),
+              detected_issues: analysis.stressTriggers || [],
+            });
             await supabase.from("activity_log").insert({
               user_id: user.id,
               activity_type: "vent",
@@ -336,8 +343,9 @@ export default function VocalVent() {
             });
           }
         } catch (logErr) {
-          console.error("Activity log error:", logErr);
+          console.error("Save/activity log error:", logErr);
         }
+
       } else {
         throw new Error("Invalid response from analysis");
       }
