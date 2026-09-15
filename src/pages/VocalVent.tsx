@@ -246,11 +246,20 @@ export default function VocalVent() {
       // Clear any existing timer first to prevent race conditions
       if (timerRef.current) clearInterval(timerRef.current);
       
-      try {
-        recognitionRef.current?.start();
-      } catch (e) {
-        console.error("Error resuming recognition:", e);
-      }
+      // Recognition may still be shutting down — retry briefly if it isn't ready
+      const tryResume = (attempt = 0) => {
+        try {
+          recognitionRef.current?.start();
+        } catch (e) {
+          if (attempt < 5) {
+            setTimeout(() => tryResume(attempt + 1), 200);
+          } else {
+            console.error("Error resuming recognition:", e);
+          }
+        }
+      };
+      tryResume();
+
       
       // Resume timer
       timerRef.current = setInterval(() => {
