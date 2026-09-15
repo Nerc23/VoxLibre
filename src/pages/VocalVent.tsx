@@ -224,8 +224,18 @@ export default function VocalVent() {
       animationFrameRef.current = null;
     }
     setWaveformBars(Array(20).fill(0.3));
-    // Don't auto-analyze - show the Analyze button instead
+
+    // Make sure the final transcript is reflected in the UI
+    const captured = transcriptRef.current.trim();
+    setTranscript(captured);
+
+    if (!captured) {
+      toast.error("We couldn't hear anything. Check your microphone and try recording again.");
+    } else {
+      toast.success("Recording stopped. Tap Analyse when you're ready.");
+    }
   };
+
 
   const togglePause = () => {
     if (isPaused) {
