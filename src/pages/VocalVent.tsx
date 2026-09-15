@@ -359,9 +359,21 @@ export default function VocalVent() {
 
   const resetRecording = () => {
     setTranscript("");
+    transcriptRef.current = "";
     setResult(null);
     setRecordingTime(0);
   };
+
+  const handleQuestionClick = (question: string) => {
+    sessionStorage.setItem('analyzerContext', JSON.stringify({
+      fromAnalyzer: true,
+      originalInput: transcript.trim(),
+      question,
+      detectedIssues: result?.primaryIssue ? [result.primaryIssue] : [],
+    }));
+    navigate('/chat');
+  };
+
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
