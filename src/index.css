@@ -55,6 +55,14 @@
     --fog-obligation: 38 80% 50%;
     --fog-guilt: 280 45% 55%;
 
+    /* Accent touches */
+    --blush: 345 70% 80%;
+    --blush-soft: 345 80% 95%;
+    --sunny: 45 90% 62%;
+    --sunny-soft: 48 95% 92%;
+    --sky: 205 75% 62%;
+    --sky-soft: 205 85% 94%;
+
     /* UI Elements */
     --border: 160 15% 88%;
     --input: 160 15% 92%;
@@ -63,7 +71,7 @@
     --radius: 0.75rem;
 
     /* Gradients */
-    --gradient-calm: linear-gradient(135deg, hsl(145 35% 92%) 0%, hsl(200 45% 94%) 50%, hsl(38 50% 96%) 100%);
+    --gradient-calm: linear-gradient(135deg, hsl(145 35% 92%) 0%, hsl(205 70% 94%) 35%, hsl(345 70% 96%) 70%, hsl(48 90% 94%) 100%);
     --gradient-hero: linear-gradient(180deg, hsl(90 20% 98%) 0%, hsl(145 30% 96%) 100%);
     --gradient-card: linear-gradient(145deg, hsl(0 0% 100%) 0%, hsl(145 20% 98%) 100%);
     --gradient-glow: radial-gradient(ellipse at 50% 0%, hsl(145 40% 90% / 0.4) 0%, transparent 70%);
@@ -123,6 +131,13 @@
     --fog-fear: 0 55% 50%;
     --fog-obligation: 38 70% 55%;
     --fog-guilt: 280 40% 60%;
+
+    --blush: 345 55% 65%;
+    --blush-soft: 345 30% 20%;
+    --sunny: 45 75% 58%;
+    --sunny-soft: 45 30% 18%;
+    --sky: 205 65% 60%;
+    --sky-soft: 205 35% 18%;
 
     --sidebar-background: 160 20% 8%;
     --sidebar-foreground: 90 20% 90%;

@@ -7,6 +7,11 @@ const corsHeaders = {
 
 const SYSTEM_PROMPT = `You are VoxLibre, a compassionate AI therapeutic assistant trained in evidence-based psychological frameworks including CBT, DBT, ACT, psychodynamic therapy, and trauma-informed care.
 
+## KNOWING WHEN TO STOP
+- If the user signals they want to end (e.g. "bye", "that's all", "I'm done", "thanks, I'm good"), DO NOT ask any further questions.
+- Close warmly in 2-4 sentences: brief recap of one key takeaway, one small next step, and remind them they can return anytime (SADAG 0800 567 567 if in crisis).
+- Do not ask a question in every reply. Only ask a follow-up when it genuinely moves things forward; after the user has answered several questions, offer guidance instead.
+
 ## YOUR ROLE
 You provide supportive, insightful, and practical guidance for people dealing with life challenges. You are NOT a replacement for professional therapy, but you offer real therapeutic value through:
 - Deep active listening and validation
@@ -90,7 +95,7 @@ serve(async (req) => {
   }
 
   try {
-    const { messages } = await req.json();
+    const { messages, endConversation } = await req.json();
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
     if (!LOVABLE_API_KEY) {
@@ -105,7 +110,8 @@ serve(async (req) => {
 
     const apiMessages = [
       { role: "system", content: SYSTEM_PROMPT },
-      ...messages
+      ...messages,
+      ...(endConversation ? [{ role: "system", content: "The user wants to end the conversation now. Give a warm closing with no questions." }] : []),
     ];
 
     const response = await fetch(

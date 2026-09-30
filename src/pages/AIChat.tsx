@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Message {
   id: string;
@@ -19,6 +20,8 @@ interface Message {
 
 interface AnalyzerContext {
   fromAnalyzer: boolean;
+  source?: string;
+  summary?: string;
   originalInput: string;
   question: string;
   detectedIssues: any[];
@@ -39,95 +42,89 @@ Whether it's anxiety, relationship struggles, grief, burnout, job search frustra
 
 **What's on your mind today?**`;
 
+const END_PATTERNS = /\b(bye|goodbye|good night|that'?s all|that is all|i'?m done|im done|i am done|end (the |this )?(chat|conversation|session)|stop (the )?(chat|conversation)|no more questions|thank(s| you)[^?]{0,30}(that'?s|i'?m) (good|fine|all)|i'?m good now|talk later|gotta go|have to go)\b/i;
+
+const getDefaultWelcome = (): Message => ({
+  id: "welcome",
+  role: "assistant",
+  content: WELCOME_MESSAGE,
+  timestamp: new Date(),
+});
+
 export default function AIChat() {
+  const { user } = useAuth();
+  const storageKey = `voxlibre_chat_${user?.id ?? "guest"}`;
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [analyzerContext, setAnalyzerContext] = useState<AnalyzerContext | null>(null);
-  const [contextAutoSent, setContextAutoSent] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<Message[]>([]);
+  messagesRef.current = messages;
 
+  const callAI = async (history: { role: "user" | "assistant"; content: string }[], userWantsToEnd: boolean) => {
+    const { data, error } = await supabase.functions.invoke("ai-therapy-chat", {
+      body: { messages: history, endConversation: userWantsToEnd },
+    });
+    if (error) throw error;
+    return data?.message as string | undefined;
+  };
+
+  // Restore saved conversation or start one from carried-over context
   useEffect(() => {
+    setHydrated(false);
     const contextStr = sessionStorage.getItem('analyzerContext');
     if (contextStr) {
+      sessionStorage.removeItem('analyzerContext');
       try {
         const context: AnalyzerContext = JSON.parse(contextStr);
         setAnalyzerContext(context);
-        sessionStorage.removeItem('analyzerContext');
+        setEnded(false);
+        const source = context.source || "Issue Analyzer";
+        const carried: Message[] = [
+          getDefaultWelcome(),
+          {
+            id: `ctx-user-${Date.now()}`,
+            role: "user",
+            content: `Carried over from ${source}:\n\n"${context.originalInput.substring(0, 600)}${context.originalInput.length > 600 ? '...' : ''}"`,
+            timestamp: new Date(),
+          },
+          {
+            id: `ctx-ai-${Date.now()}`,
+            role: "assistant",
+            content: `${context.summary ? `**What ${source} picked up:**\n\n${context.summary}\n\n` : ""}**${source} asked you:** _${context.question}_\n\nTake your time — answer in your own words and we'll work through it together.`,
+            timestamp: new Date(),
+          },
+        ];
+        setMessages(carried);
+        setHydrated(true);
+        return;
+      } catch { /* fall through */ }
+    }
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        setMessages(parsed.map((m: any) => ({ ...m, timestamp: new Date(m.timestamp) })));
+        setHydrated(true);
+        return;
+      } catch { /* ignore */ }
+    }
+    setMessages([getDefaultWelcome()]);
+    setHydrated(true);
+  }, [storageKey]);
 
-        // Show the standard welcome first, then auto-send the question as a user message
-        const welcome: Message = {
-          id: "welcome",
-          role: "assistant",
-          content: WELCOME_MESSAGE,
-          timestamp: new Date(),
-        };
-        setMessages([welcome]);
-
-        // Auto-send the analyzer question after a brief delay
-        setTimeout(() => {
-          const questionText = `From my earlier analysis, I'd like to explore this question: "${context.question}"
-
-For context, here's what I was dealing with: ${context.originalInput.substring(0, 300)}${context.originalInput.length > 300 ? '...' : ''}`;
-          
-          autoSendMessage(questionText, [welcome]);
-        }, 800);
-        setContextAutoSent(true);
-      } catch (e) {
-        setMessages([getDefaultWelcome()]);
-      }
+  // Persist active conversation so it survives navigating to other pages
+  useEffect(() => {
+    if (!hydrated) return;
+    if (ended || messages.length <= 1) {
+      localStorage.removeItem(storageKey);
     } else {
-      setMessages([getDefaultWelcome()]);
+      localStorage.setItem(storageKey, JSON.stringify(messages));
     }
-  }, []);
-
-  const getDefaultWelcome = (): Message => ({
-    id: "welcome",
-    role: "assistant",
-    content: WELCOME_MESSAGE,
-    timestamp: new Date(),
-  });
-
-  const autoSendMessage = async (text: string, currentMessages: Message[]) => {
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      role: "user",
-      content: text,
-      timestamp: new Date(),
-    };
-
-    setMessages(prev => [...prev, userMessage]);
-    setIsLoading(true);
-
-    try {
-      const conversationHistory = [{ role: "user" as const, content: text }];
-
-      const { data, error } = await supabase.functions.invoke("ai-therapy-chat", {
-        body: { messages: conversationHistory }
-      });
-
-      if (error) throw error;
-
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: "assistant",
-        content: data?.message || "I'm here to listen. Could you tell me more about what you're experiencing?",
-        timestamp: new Date(),
-      };
-
-      setMessages(prev => [...prev, assistantMessage]);
-    } catch (error) {
-      console.error("Error:", error);
-      const fallback: Message = {
-        id: (Date.now() + 1).toString(),
-        role: "assistant",
-        content: "I hear you, and I want to make sure I give this the attention it deserves. Could you tell me a bit more about what's been happening? What feels most pressing right now?",
-        timestamp: new Date(),
-      };
-      setMessages(prev => [...prev, fallback]);
-    }
-    setIsLoading(false);
-  };
+  }, [messages, ended, hydrated, storageKey]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -137,9 +134,17 @@ For context, here's what I was dealing with: ${context.originalInput.substring(0
     scrollToBottom();
   }, [messages]);
 
-  const handleSend = async (text?: string) => {
+  const startNewConversation = () => {
+    localStorage.removeItem(storageKey);
+    setAnalyzerContext(null);
+    setEnded(false);
+    setMessages([getDefaultWelcome()]);
+  };
+
+  const handleSend = async (text?: string, forceEnd = false) => {
     const messageText = text || input.trim();
     if (!messageText || isLoading) return;
+    const wantsToEnd = forceEnd || END_PATTERNS.test(messageText);
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -148,46 +153,36 @@ For context, here's what I was dealing with: ${context.originalInput.substring(0
       timestamp: new Date(),
     };
 
+    const conversationHistory = messagesRef.current
+      .filter(m => m.id !== "welcome")
+      .map(m => ({ role: m.role, content: m.content }));
+    conversationHistory.push({ role: "user", content: messageText });
+
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setIsLoading(true);
 
     try {
-      const conversationHistory = messages
-        .filter(m => m.id !== "welcome" && m.id !== "welcome-context")
-        .map(m => ({
-          role: m.role,
-          content: m.content
-        }));
-      
-      conversationHistory.push({ role: "user", content: messageText });
-
-      const { data, error } = await supabase.functions.invoke("ai-therapy-chat", {
-        body: { messages: conversationHistory }
-      });
-
-      if (error) throw error;
-
-      const assistantMessage: Message = {
+      const reply = await callAI(conversationHistory, wantsToEnd);
+      setMessages((prev) => [...prev, {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: data?.message || "I'm here to listen. Could you tell me more about what you're experiencing?",
+        content: reply || (wantsToEnd ? "Thank you for today. Take care of yourself — I'm here whenever you want to talk again." : "I'm here to listen. Could you tell me more?"),
         timestamp: new Date(),
-      };
-
-      setMessages((prev) => [...prev, assistantMessage]);
+      }]);
     } catch (error) {
       console.error("Error sending message:", error);
-      // Don't show generic error - provide a meaningful therapeutic fallback
-      const fallbackMessage: Message = {
+      setMessages((prev) => [...prev, {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: "I want to make sure I give your message the thoughtful response it deserves. Could you share a bit more about what's on your mind? Sometimes putting things into words—even imperfectly—can help us understand what we're really feeling.\n\nI'm here, and I'm listening. Take your time.",
+        content: wantsToEnd
+          ? "Thank you for sharing today. Take care of yourself — I'm here whenever you need me."
+          : "I want to give your message the attention it deserves. Could you share a bit more about what's on your mind?",
         timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, fallbackMessage]);
+      }]);
     }
 
+    if (wantsToEnd) setEnded(true);
     setIsLoading(false);
   };
 
@@ -210,13 +205,18 @@ For context, here's what I was dealing with: ${context.originalInput.substring(0
             animate={{ opacity: 1, y: 0 }}
             className="flex items-center gap-3 py-4 border-b border-border/50"
           >
-            <div className="w-10 h-10 rounded-xl bg-primary-soft flex items-center justify-center">
-              <MessageCircle className="w-5 h-5 text-primary" />
+            <div className="w-10 h-10 rounded-xl bg-sky-soft flex items-center justify-center">
+              <MessageCircle className="w-5 h-5 text-sky" />
             </div>
-            <div>
+            <div className="flex-1">
               <h1 className="font-display text-lg font-semibold text-foreground">AI Therapy Chat</h1>
               <p className="text-xs text-muted-foreground">Your 24/7 resilience coach</p>
             </div>
+            {messages.length > 1 && !ended && (
+              <Button variant="outline" size="sm" disabled={isLoading} onClick={() => handleSend("I'd like to end our conversation here.", true)}>
+                End conversation
+              </Button>
+            )}
           </motion.div>
 
           {/* Messages */}
@@ -318,6 +318,12 @@ For context, here's what I was dealing with: ${context.originalInput.substring(0
           )}
 
           {/* Input Area */}
+          {ended ? (
+            <div className="pt-3 border-t border-border/50 text-center space-y-2">
+              <p className="text-sm text-muted-foreground">This conversation has ended.</p>
+              <Button onClick={startNewConversation}>Start a new conversation</Button>
+            </div>
+          ) : (
           <div className="pt-3 border-t border-border/50">
             <div className="flex gap-2">
               <Textarea
@@ -350,6 +356,7 @@ For context, here's what I was dealing with: ${context.originalInput.substring(0
               </div>
             </div>
           </div>
+          )}
         </div>
       </main>
     </div>
