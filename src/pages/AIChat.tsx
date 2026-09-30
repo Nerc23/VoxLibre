@@ -205,13 +205,18 @@ export default function AIChat() {
             animate={{ opacity: 1, y: 0 }}
             className="flex items-center gap-3 py-4 border-b border-border/50"
           >
-            <div className="w-10 h-10 rounded-xl bg-primary-soft flex items-center justify-center">
-              <MessageCircle className="w-5 h-5 text-primary" />
+            <div className="w-10 h-10 rounded-xl bg-sky-soft flex items-center justify-center">
+              <MessageCircle className="w-5 h-5 text-sky" />
             </div>
-            <div>
+            <div className="flex-1">
               <h1 className="font-display text-lg font-semibold text-foreground">AI Therapy Chat</h1>
               <p className="text-xs text-muted-foreground">Your 24/7 resilience coach</p>
             </div>
+            {messages.length > 1 && !ended && (
+              <Button variant="outline" size="sm" disabled={isLoading} onClick={() => handleSend("I'd like to end our conversation here.", true)}>
+                End conversation
+              </Button>
+            )}
           </motion.div>
 
           {/* Messages */}
@@ -313,6 +318,12 @@ export default function AIChat() {
           )}
 
           {/* Input Area */}
+          {ended ? (
+            <div className="pt-3 border-t border-border/50 text-center space-y-2">
+              <p className="text-sm text-muted-foreground">This conversation has ended.</p>
+              <Button onClick={startNewConversation}>Start a new conversation</Button>
+            </div>
+          ) : (
           <div className="pt-3 border-t border-border/50">
             <div className="flex gap-2">
               <Textarea
@@ -345,6 +356,7 @@ export default function AIChat() {
               </div>
             </div>
           </div>
+          )}
         </div>
       </main>
     </div>
