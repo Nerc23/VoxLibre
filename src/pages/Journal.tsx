@@ -221,6 +221,11 @@ export default function Journal() {
       };
 
       setEntries(prev => prev.map(e => e.id === selectedEntry.id ? updatedEntry : e));
+      if (user && !selectedEntry.id.startsWith("new-")) {
+        await supabase.from("journal_entries")
+          .update({ ai_insights: JSON.stringify(analysis), allow_ai_analysis: editAllowAI })
+          .eq("id", selectedEntry.id).eq("user_id", user.id);
+      }
       setSelectedEntry(updatedEntry);
       setShowAnalysis(true);
 

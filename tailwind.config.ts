@@ -66,6 +66,9 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        blush: { DEFAULT: "hsl(var(--blush))", soft: "hsl(var(--blush-soft))" },
+        sunny: { DEFAULT: "hsl(var(--sunny))", soft: "hsl(var(--sunny-soft))" },
+        sky: { DEFAULT: "hsl(var(--sky))", soft: "hsl(var(--sky-soft))" },
         fog: {
           fear: "hsl(var(--fog-fear))",
           obligation: "hsl(var(--fog-obligation))",

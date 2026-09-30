@@ -367,8 +367,12 @@ export default function VocalVent() {
   const handleQuestionClick = (question: string) => {
     sessionStorage.setItem('analyzerContext', JSON.stringify({
       fromAnalyzer: true,
+      source: "Vocal Vent",
       originalInput: transcript.trim(),
       question,
+      summary: result
+        ? `Primary issue: ${result.primaryIssue}\nSummary: ${result.summary}\nReality check: ${result.realityCheck}\nActionable task: ${result.actionableTask}`
+        : "",
       detectedIssues: result?.primaryIssue ? [result.primaryIssue] : [],
     }));
     navigate('/chat');
@@ -685,8 +689,8 @@ export default function VocalVent() {
                     <Button variant="outline" onClick={resetRecording}>
                       Record New Vent
                     </Button>
-                    <Button asChild>
-                      <a href="/chat">Continue in Chat</a>
+                    <Button onClick={() => handleQuestionClick(result.followUpQuestion)}>
+                      Continue in Chat
                     </Button>
                   </div>
                 </motion.div>

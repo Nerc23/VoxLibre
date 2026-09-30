@@ -195,7 +195,7 @@ export default function Dashboard() {
         : activities;
       
       return {
-        boundaries: filtered.filter(a => a.type === "analysis").length,
+        boundaries: filtered.filter(a => a.type === "analysis" || a.type === "vent" || a.type === "journal").length,
         patterns: filtered.length,
         selfCare: filtered.filter(a => a.type === "journal" || a.type === "vent").length,
         stress: filtered.filter(a => a.type === "chat" || a.type === "analysis").length,
@@ -228,10 +228,10 @@ export default function Dashboard() {
   const currentTargets = targets[timeframe];
 
   const progressMetrics = [
-    { label: "Analyses", value: currentMetrics.boundaries, target: currentTargets.boundaries, color: "bg-primary" },
-    { label: "Activities", value: currentMetrics.patterns, target: currentTargets.patterns, color: "bg-fog-fear" },
+    { label: "Analyses", value: currentMetrics.boundaries, target: currentTargets.boundaries, color: "bg-sky" },
+    { label: "Activities", value: currentMetrics.patterns, target: currentTargets.patterns, color: "bg-blush" },
     { label: "Self-Care", value: currentMetrics.selfCare, target: currentTargets.selfCare, color: "bg-success" },
-    { label: "Support Sessions", value: currentMetrics.stress, target: currentTargets.stress, color: "bg-warning" },
+    { label: "Support Sessions", value: currentMetrics.stress, target: currentTargets.stress, color: "bg-sunny" },
   ];
 
   const addTask = async () => {
