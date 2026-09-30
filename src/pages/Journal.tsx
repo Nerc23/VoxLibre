@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { detectIssues, therapeuticResponses, type DetectedIssue } from "@/lib/issueAnalysis";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface JournalEntry {
   id: string;
@@ -32,18 +33,8 @@ interface JournalEntry {
 }
 
 export default function Journal() {
-  const [entries, setEntries] = useState<JournalEntry[]>(() => {
-    const saved = localStorage.getItem("voxlibre_journal");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed.map((e: any) => ({
-        ...e,
-        createdAt: new Date(e.createdAt),
-        updatedAt: new Date(e.updatedAt)
-      }));
-    }
-    return [];
-  });
+  const { user } = useAuth();
+  const [entries, setEntries] = useState<JournalEntry[]>([]);
   
   const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -56,13 +47,46 @@ export default function Journal() {
   const [showShareOptions, setShowShareOptions] = useState(false);
   const [copiedToClipboard, setCopiedToClipboard] = useState(false);
 
+  // Remove legacy shared-device storage so entries never leak between accounts
   useEffect(() => {
-    localStorage.setItem("voxlibre_journal", JSON.stringify(entries));
-  }, [entries]);
+    localStorage.removeItem("voxlibre_journal");
+  }, []);
+
+  // Load only the signed-in user's entries
+  useEffect(() => {
+    setEntries([]);
+    setSelectedEntry(null);
+    if (!user) return;
+    (async () => {
+      const { data, error } = await supabase
+        .from("journal_entries")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false });
+      if (error) {
+        toast.error("Could not load your journal.");
+        return;
+      }
+      setEntries((data || []).map((row) => {
+        let analysis: JournalEntry["analysis"];
+        try { analysis = row.ai_insights ? JSON.parse(row.ai_insights) : undefined; } catch { analysis = undefined; }
+        return {
+          id: row.id,
+          title: row.title,
+          content: row.content,
+          createdAt: new Date(row.created_at),
+          updatedAt: new Date(row.updated_at),
+          allowAIAnalysis: !!row.allow_ai_analysis,
+          isShared: !!row.is_shared,
+          analysis,
+        };
+      }));
+    })();
+  }, [user?.id]);
 
   const createNewEntry = () => {
     const newEntry: JournalEntry = {
-      id: Date.now().toString(),
+      id: `new-${Date.now()}`,
       title: "",
       content: "",
       createdAt: new Date(),
@@ -91,20 +115,47 @@ export default function Journal() {
     setShowShareOptions(false);
   };
 
-  const saveEntry = () => {
+  const saveEntry = async () => {
     if (!selectedEntry) return;
-    
+    if (!user) { toast.error("Please sign in to save journal entries."); return; }
+    const title = editTitle || `Entry from ${new Date().toLocaleDateString()}`;
+    const payload = {
+      title,
+      content: editContent,
+      allow_ai_analysis: editAllowAI,
+      is_shared: editShared,
+    };
+
+    let savedId = selectedEntry.id;
+    if (selectedEntry.id.startsWith("new-")) {
+      const { data, error } = await supabase
+        .from("journal_entries")
+        .insert({ ...payload, user_id: user.id })
+        .select("id")
+        .single();
+      if (error || !data) { toast.error("Could not save entry."); return; }
+      savedId = data.id;
+    } else {
+      const { error } = await supabase
+        .from("journal_entries")
+        .update(payload)
+        .eq("id", selectedEntry.id)
+        .eq("user_id", user.id);
+      if (error) { toast.error("Could not save entry."); return; }
+    }
+
     const updatedEntry: JournalEntry = {
       ...selectedEntry,
-      title: editTitle || `Entry from ${new Date().toLocaleDateString()}`,
+      id: savedId,
+      title,
       content: editContent,
       updatedAt: new Date(),
       allowAIAnalysis: editAllowAI,
       isShared: editShared
     };
 
-    const existingIndex = entries.findIndex(e => e.id === selectedEntry.id);
-    if (existingIndex >= 0) {
+    const exists = entries.some(e => e.id === selectedEntry.id);
+    if (exists) {
       setEntries(prev => prev.map(e => e.id === selectedEntry.id ? updatedEntry : e));
     } else {
       setEntries(prev => [updatedEntry, ...prev]);
@@ -112,14 +163,18 @@ export default function Journal() {
     
     setSelectedEntry(updatedEntry);
     setIsEditing(false);
+    toast.success("Entry saved");
     
-    // Show share options if sharing is enabled
     if (editShared) {
       setShowShareOptions(true);
     }
   };
 
-  const deleteEntry = (id: string) => {
+  const deleteEntry = async (id: string) => {
+    if (!id.startsWith("new-") && user) {
+      const { error } = await supabase.from("journal_entries").delete().eq("id", id).eq("user_id", user.id);
+      if (error) { toast.error("Could not delete entry."); return; }
+    }
     setEntries(prev => prev.filter(e => e.id !== id));
     if (selectedEntry?.id === id) {
       setSelectedEntry(null);
