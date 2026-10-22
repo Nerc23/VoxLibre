@@ -104,6 +104,36 @@ export type Database = {
         }
         Relationships: []
       }
+      safety_events: {
+        Row: {
+          created_at: string
+          detection_source: string
+          feature: string
+          id: string
+          message_excerpt: string | null
+          risk_type: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          detection_source: string
+          feature?: string
+          id?: string
+          message_excerpt?: string | null
+          risk_type: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          detection_source?: string
+          feature?: string
+          id?: string
+          message_excerpt?: string | null
+          risk_type?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       user_tasks: {
         Row: {
           completed: boolean | null
