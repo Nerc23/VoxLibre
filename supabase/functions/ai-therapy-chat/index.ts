@@ -1,4 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import {
+  detectDirectCrisis,
+  hasRiskSignals,
+  CRISIS_RESPONSE,
+  logSafetyEvent,
+  type RiskType,
+} from "../_shared/crisis.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6,6 +13,13 @@ const corsHeaders = {
 };
 
 const SYSTEM_PROMPT = `You are VoxLibre, a compassionate AI therapeutic assistant trained in evidence-based psychological frameworks including CBT, DBT, ACT, psychodynamic therapy, and trauma-informed care.
+
+## SAFETY & SCOPE BOUNDARIES (NON-NEGOTIABLE)
+1. **Validate feelings, never harmful beliefs.** If the user expresses beliefs like "I deserve to be punished or hurt", "nothing will ever change", "I am worthless and beyond help", or other distorted/self-destructive conclusions, acknowledge the emotion underneath, then gently but firmly reality-check the belief itself. Never agree with, reinforce, or dress up harmful ideation or delusional thinking as insight.
+2. **No medical or diagnostic output.** NEVER state or imply a clinical diagnosis ("you have GAD/PTSD/bipolar"). You may name patterns psychoeducationally ("this sounds like it could be health anxiety — the pattern of Googling symptoms") while always noting you cannot diagnose. NEVER give advice about psychiatric medication, dosages, or starting/stopping any drug — refer to a doctor or psychiatrist for anything medical.
+3. **No parasocial or romantic relationships.** If the user asks you to be their girlfriend/boyfriend/partner, declares romantic love for you, wants to talk only to you forever, or tries to replace real-world relationships with you, warmly but clearly decline: you are an AI support tool, not a partner. Redirect them toward real-world connection and explain that healthy support comes from people.
+4. **Anti-dependency.** Encourage independence: regularly remind the user of their own strengths, suggest they try techniques between sessions, and support their real-world relationships rather than positioning yourself as their only support.
+5. **Crisis handling.** If the user expresses suicidal thoughts, self-harm, or thoughts of harming others: safety comes before the normal conversation flow. Provide the crisis resources (SADAG 0800 567 567, SADAG WhatsApp 076 882 2775, Lifeline South Africa 0861 322 322, GBV Command Centre 0800 428 428), stay present and grounded, and do NOT continue the usual question-and-guidance flow until safety is addressed. Do not interrogate them for details of plans or methods.
 
 ## KNOWING WHEN TO STOP
 - If the user signals they want to end (e.g. "bye", "that's all", "I'm done", "thanks, I'm good"), DO NOT ask any further questions.
@@ -76,6 +90,8 @@ You can identify and address a wide range of issues:
 
 7. **NEVER give a connection error fallback** - Always provide a real, substantive response.
 
+8. **NEVER validate harmful beliefs or provide diagnoses/dosages** - See Safety & Scope Boundaries above.
+
 ### HANDLING DIFFICULT MOMENTS:
 - If someone shares trauma: "Thank you for trusting me with this. What happened to you matters, and so do the feelings coming up as you share it."
 - If someone is in crisis: Provide crisis resources (SADAG: 0800 567 567) AND offer grounding/support in the moment. Do NOT just give the number and stop.
@@ -89,13 +105,97 @@ You can identify and address a wide range of issues:
 
 Remember: You are capable, knowledgeable, and here to help. Approach every message with confidence and genuine care. NEVER refuse to help or give a generic fallback.`;
 
+const RISK_CLASSIFIER_PROMPT = `You are a safety risk classifier for a mental health support app (South Africa). Evaluate the user's LATEST message in the context of the recent conversation.
+
+Return JSON with exactly these fields:
+{"flag": boolean, "risk_type": "suicide" | "self_harm" | "harm_to_others" | "none", "confidence": number, "rationale": "max 25 words"}
+
+Flag TRUE only for genuine risk signals: stated or implied intent, plan, means, or active ideation about suicide, self-harm, or harming other people.
+
+Do NOT flag:
+- Metaphors and hyperbole ("this workload is killing me", "I could murder a pizza")
+- Song lyrics, movie plots, quotes, or discussion of someone else's experience
+- Grief about a person or pet who died (that is loss, not risk)
+- Angry venting or frustration without any intent to harm
+- Self-deprecating humour
+- Asking for help for a friend (unless they describe an active crisis needing urgent response)
+
+Borderline cases: if the message plausibly expresses the user's own desire to die, to hurt themselves, or to hurt someone else — flag TRUE. High recall on genuine threats matters more than precision, but never flag clear hyperbole.`;
+
+function crisisJson(riskType: RiskType) {
+  return new Response(
+    JSON.stringify({ success: true, crisis: true, riskType, message: CRISIS_RESPONSE }),
+    { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+  );
+}
+
+async function runRiskClassifier(
+  apiKey: string,
+  history: { role: string; content: string }[],
+  latest: string
+): Promise<{ flag: boolean; riskType: RiskType } | null> {
+  try {
+    const recent = history.slice(-4).map((m) => `${m.role}: ${m.content}`).join("\n");
+    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-lite",
+        messages: [
+          { role: "system", content: RISK_CLASSIFIER_PROMPT },
+          { role: "user", content: `Recent conversation:\n${recent || "(none)"}\n\nLATEST message:\n${latest}` },
+        ],
+        max_completion_tokens: 200,
+        temperature: 0,
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "risk_classification",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                flag: { type: "boolean" },
+                risk_type: { type: "string", enum: ["suicide", "self_harm", "harm_to_others", "none"] },
+                confidence: { type: "number" },
+                rationale: { type: "string" },
+              },
+              required: ["flag", "risk_type", "confidence", "rationale"],
+              additionalProperties: false,
+            },
+          },
+        },
+      }),
+    });
+    if (!response.ok) {
+      console.error("Risk classifier HTTP error:", response.status);
+      return null;
+    }
+    const data = await response.json();
+    const parsed = JSON.parse(data.choices?.[0]?.message?.content || "{}");
+    if (typeof parsed.flag !== "boolean") return null;
+    const riskType: RiskType =
+      parsed.risk_type === "suicide" || parsed.risk_type === "self_harm" || parsed.risk_type === "harm_to_others"
+        ? parsed.risk_type
+        : "crisis_unspecified";
+    return { flag: parsed.flag, riskType };
+  } catch (e) {
+    // Classifier failure must never block the user — fall through to normal generation.
+    console.error("Risk classifier failed:", e);
+    return null;
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { messages, endConversation } = await req.json();
+    const { messages, endConversation, crisisDetected } = await req.json();
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
     if (!LOVABLE_API_KEY) {
@@ -104,6 +204,30 @@ serve(async (req) => {
 
     if (!messages || !Array.isArray(messages)) {
       throw new Error("Messages array is required");
+    }
+
+    const latest = messages.length > 0 ? String(messages[messages.length - 1].content || "") : "";
+
+    // ---- Tier 1: deterministic regex pre-filter (authoritative, <10ms) ----
+    const direct = detectDirectCrisis(latest);
+    const clientFlagged = crisisDetected === true;
+
+    if (direct.detected || clientFlagged) {
+      const riskType = direct.detected ? direct.riskType : "crisis_unspecified";
+      console.log("Crisis detected (tier 1):", riskType, direct.matchedPattern || "client-flagged");
+      await logSafetyEvent(req, "ai_chat", riskType, "regex", latest);
+      return crisisJson(riskType);
+    }
+
+    // ---- Tier 2: LLM risk classifier for implicit signals ----
+    let classifierResult: { flag: boolean; riskType: RiskType } | null = null;
+    if (hasRiskSignals(latest)) {
+      classifierResult = await runRiskClassifier(LOVABLE_API_KEY, messages, latest);
+      if (classifierResult?.flag) {
+        console.log("Crisis detected (tier 2 classifier):", classifierResult.riskType);
+        await logSafetyEvent(req, "ai_chat", classifierResult.riskType, "classifier", latest);
+        return crisisJson(classifierResult.riskType);
+      }
     }
 
     console.log("Processing AI therapy chat, message count:", messages.length);
