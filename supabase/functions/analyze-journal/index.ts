@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { detectDirectCrisis, crisisNotice, logSafetyEvent } from "../_shared/crisis.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,6 +13,9 @@ const JOURNAL_ANALYSIS_PROMPT = `You are VoxLibre, a clinical-grade AI therapeut
 1. Identify the actual issues described - health anxiety is NOT grief, job stress is NOT trauma.
 2. Provide warm but substantive analysis - no generic "your feelings are valid" without specific insight.
 3. Each re-analysis should provide a FRESH perspective with different framing.
+4. SAFETY: If the entry contains suicidal thoughts, self-harm, or intent to harm others, prioritize safety and include the crisis resources (SADAG 0800 567 567, SADAG WhatsApp 076 882 2775, Lifeline South Africa 0861 322 322, GBV Command Centre 0800 428 428) in the insight.
+5. NEVER state a clinical diagnosis and NEVER give medication or dosage advice.
+6. NEVER validate harmful beliefs (e.g. "I deserve to be hurt") — acknowledge the feeling underneath, then firmly reality-check the belief itself.
 
 ## CLINICAL CATEGORIES
 Health Anxiety, Generalized Anxiety, Depression, Relationship Issues, Family Conflict, Career Frustration, Burnout, Grief/Loss, Self-Esteem, Codependency, Perfectionism, Trauma, Emotional Regulation, Loneliness, and more.
@@ -40,6 +44,23 @@ serve(async (req) => {
 
     if (!content) {
       throw new Error("Content is required for analysis");
+    }
+
+    // ---- Tier 1 crisis pre-filter: safety before any analysis ----
+    const direct = detectDirectCrisis(content);
+    if (direct.detected) {
+      console.log("Crisis detected in journal entry:", direct.riskType);
+      await logSafetyEvent(req, "journal", direct.riskType, "regex", content);
+      return new Response(JSON.stringify({
+        success: true,
+        crisis: true,
+        riskType: direct.riskType,
+        analysis: {
+          issues: [{ category: "crisis_safety", label: "Crisis / Safety Concern", description: "Your entry mentions something that needs immediate human support.", severity: "high" }],
+          insight: crisisNotice(),
+          task: "Your only step right now: contact SADAG on 0800 567 567 (24h, free) or WhatsApp 076 882 2775. If you're in immediate danger, call 10111 or go to your nearest hospital emergency room.",
+        },
+      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     console.log("Analyzing journal entry with Lovable AI...");
