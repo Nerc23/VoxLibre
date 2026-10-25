@@ -514,7 +514,6 @@ export default function AIChat() {
           )}
         </div>
       </main>
-      <Footer />
     </div>
   );
 }
