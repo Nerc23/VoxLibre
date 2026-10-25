@@ -314,9 +314,9 @@ export default function AIChat() {
                           className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 hover:bg-muted/40 transition-colors"
                         >
                           {c.whatsapp ? (
-                            <MessageCircle className="w-4 h-4 text-green flex-shrink-0" />
+                            <MessageCircle className="w-4 h-4 text-sunny flex-shrink-0" />
                           ) : (
-                            <Phone className="w-4 h-4 text-green flex-shrink-0" />
+                            <Phone className="w-4 h-4 text-sunny flex-shrink-0" />
                           )}
                           <span>
                             <span className="block text-xs font-medium text-foreground">{c.name}</span>
@@ -454,8 +454,8 @@ export default function AIChat() {
 
           {/* Session wrap-up warning (anti-dependency) */}
           {sessionWarning && !ended && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-soft/60 bg-amber-soft/20 px-3 py-2">
-              <Clock className="w-4 h-4 text-amber flex-shrink-0" />
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-sunny-soft bg-sunny-soft/30 px-3 py-2">
+              <Clock className="w-4 h-4 text-sunny flex-shrink-0" />
               <p className="text-xs text-foreground">
                 You've been talking for about {elapsedMinutes} minutes. When you're ready, start wrapping up — steady, regular check-ins help more than long sessions.
               </p>
