@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { detectDirectCrisis, crisisNotice, logSafetyEvent } from "../_shared/crisis.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -68,6 +69,9 @@ Each response section MUST be substantive (3-4 sentences minimum) and directly a
 - NEVER use sample/example scenarios in your response - analyze ONLY what the user shared.
 - DO analyze the emotional and behavioral patterns described.
 - DO address the specific symptoms, triggers, and circumstances mentioned.
+- If the situation contains suicidal thoughts, self-harm, or intent to harm others, prioritize safety: include the crisis resources (SADAG 0800 567 567, SADAG WhatsApp 076 882 2775, Lifeline South Africa 0861 322 322, GBV Command Centre 0800 428 428) in the reality check.
+- NEVER state a clinical diagnosis and NEVER give medication or dosage advice. Name patterns psychoeducationally only.
+- NEVER validate harmful beliefs (e.g. "I deserve to be hurt", "nothing will ever change") — acknowledge the feeling underneath, then firmly reality-check the belief itself.
 
 ### RESPONSE FORMAT (JSON)
 
@@ -99,6 +103,32 @@ serve(async (req) => {
 
     if (!text) {
       throw new Error("Text is required for analysis");
+    }
+
+    // ---- Tier 1 crisis pre-filter: safety before any analysis ----
+    const direct = detectDirectCrisis(text);
+    if (direct.detected) {
+      console.log("Crisis detected in issue analyzer:", direct.riskType);
+      await logSafetyEvent(req, "issue_analyzer", direct.riskType, "regex", text);
+      return new Response(JSON.stringify({
+        success: true,
+        crisis: true,
+        riskType: direct.riskType,
+        analysis: {
+          primaryIssue: "crisis_safety",
+          severity: "high",
+          detectedIssues: [{ category: "crisis_safety", label: "Crisis / Safety Concern", description: "What you shared needs immediate human support, before anything else.", severity: "high" }],
+          realityCheck: crisisNotice(),
+          deeperInsight: "When safety is at risk, insight and techniques can wait. What matters right now is that a real person hears you — these support lines are free, confidential, and staffed 24/7.",
+          bigAgeScript: "Your safety is the only task that matters right now. Call SADAG on 0800 567 567 — now, before anything else.",
+          actionableTask: "Contact SADAG on 0800 567 567 (24h, free) or WhatsApp 076 882 2775. If you're in immediate danger, call 10111 or go to your nearest hospital emergency room.",
+          followUpQuestions: [
+            "Are you somewhere safe at this moment?",
+            "Have you been able to tell anyone how you're feeling right now?",
+            "Would you like help thinking through who to reach out to first?",
+          ],
+        },
+      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     console.log("Analyzing text with Lovable AI:", text.substring(0, 100) + "...");

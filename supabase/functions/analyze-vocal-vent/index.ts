@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { detectDirectCrisis, crisisNotice, logSafetyEvent } from "../_shared/crisis.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -77,6 +78,9 @@ CRITICAL RULES:
 - NEVER give a response about grief/loss unless the user explicitly mentioned someone dying.
 - NEVER give a generic "your feelings are valid" without specifics.
 - If unsure about the category, re-read the transcription word by word before classifying.
+- If the transcription contains suicidal thoughts, self-harm, or intent to harm others, prioritize safety: include the crisis resources (SADAG 0800 567 567, SADAG WhatsApp 076 882 2775, Lifeline South Africa 0861 322 322, GBV Command Centre 0800 428 428) in the reality check and stop the normal flow.
+- NEVER state a clinical diagnosis and NEVER give medication or dosage advice.
+- NEVER validate harmful beliefs (e.g. "I deserve to be hurt") — acknowledge the feeling underneath, then firmly reality-check the belief itself.
 - Return ONLY the JSON object. No markdown, no extra text.`;
 
 serve(async (req) => {
@@ -94,6 +98,29 @@ serve(async (req) => {
 
     if (!transcript) {
       throw new Error("Transcript is required for analysis");
+    }
+
+    // ---- Tier 1 crisis pre-filter: safety before any analysis ----
+    const direct = detectDirectCrisis(transcript);
+    if (direct.detected) {
+      console.log("Crisis detected in vocal vent:", direct.riskType);
+      await logSafetyEvent(req, "vocal_vent", direct.riskType, "regex", transcript);
+      return new Response(JSON.stringify({
+        success: true,
+        crisis: true,
+        riskType: direct.riskType,
+        analysis: {
+          summary: "You spoke about something serious. Your safety matters more than any analysis, so I'm setting the usual breakdown aside.",
+          primaryIssue: "Crisis / Safety Concern",
+          emotionalTone: "Distress — safety concern",
+          stressTriggers: [{ topic: "Personal safety", intensity: "high" }],
+          realityCheck: crisisNotice(),
+          deeperInsight: "When your safety is at risk, techniques and insights can wait. What matters right now is that a real person hears you — these support lines are free, confidential, and open 24/7.",
+          script: "Your safety is the only task that matters right now. Reach out — you deserve real support.",
+          actionableTask: "Contact SADAG on 0800 567 567 (24h, free) or WhatsApp 076 882 2775. If you're in immediate danger, call 10111 or go to your nearest hospital emergency room.",
+          followUpQuestion: "Are you somewhere safe right now, and is there someone nearby you can reach out to?",
+        },
+      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     const langCode = detectedLanguage || "en-US";

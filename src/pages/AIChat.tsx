@@ -4,12 +4,13 @@ import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Send, Loader2, User, Bot, Sparkles, Phone } from "lucide-react";
+import { MessageCircle, Send, Loader2, User, Bot, Sparkles, Phone, ShieldAlert, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { detectDirectCrisis, CRISIS_MESSAGE, CRISIS_CONTACTS, type RiskType } from "@/lib/crisis";
 
 interface Message {
   id: string;
@@ -26,6 +27,15 @@ interface AnalyzerContext {
   question: string;
   detectedIssues: any[];
 }
+
+interface CrisisAlert {
+  riskType: RiskType;
+  expanded: boolean;
+}
+
+// Anti-dependency: cap continuous session duration (20-min warning, 25-min cap).
+const SESSION_WARN_MS = 20 * 60 * 1000;
+const SESSION_CAP_MS = 25 * 60 * 1000;
 
 const suggestedPrompts = [
   "I can't seem to say no to my family",
@@ -60,6 +70,9 @@ export default function AIChat() {
   const [analyzerContext, setAnalyzerContext] = useState<AnalyzerContext | null>(null);
   const [ended, setEnded] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [crisisAlert, setCrisisAlert] = useState<CrisisAlert | null>(null);
+  const [sessionStart, setSessionStart] = useState<number>(Date.now());
+  const [sessionElapsed, setSessionElapsed] = useState<number>(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<Message[]>([]);
   messagesRef.current = messages;
@@ -69,12 +82,13 @@ export default function AIChat() {
       body: { messages: history, endConversation: userWantsToEnd },
     });
     if (error) throw error;
-    return data?.message as string | undefined;
+    return data as { message?: string; crisis?: boolean; riskType?: RiskType } | undefined;
   };
 
   // Restore saved conversation or start one from carried-over context
   useEffect(() => {
     setHydrated(false);
+    setCrisisAlert(null);
     const contextStr = sessionStorage.getItem('analyzerContext');
     if (contextStr) {
       sessionStorage.removeItem('analyzerContext');
@@ -108,6 +122,10 @@ export default function AIChat() {
       try {
         const parsed = JSON.parse(saved);
         setMessages(parsed.map((m: any) => ({ ...m, timestamp: new Date(m.timestamp) })));
+        // A previously flagged crisis stays visible (minimised) for this session.
+        if (parsed.some((m: any) => String(m.id).startsWith("crisis"))) {
+          setCrisisAlert({ riskType: "crisis_unspecified", expanded: false });
+        }
         setHydrated(true);
         return;
       } catch { /* ignore */ }
@@ -115,6 +133,25 @@ export default function AIChat() {
     setMessages([getDefaultWelcome()]);
     setHydrated(true);
   }, [storageKey]);
+
+  // Session-duration tracking (anti-dependency cap)
+  useEffect(() => {
+    const key = `voxlibre_session_start_${user?.id ?? "guest"}`;
+    const existing = sessionStorage.getItem(key);
+    const start = existing ? Number(existing) : Date.now();
+    if (!existing) sessionStorage.setItem(key, String(start));
+    setSessionStart(start);
+    setSessionElapsed(Date.now() - start);
+  }, [user?.id]);
+
+  useEffect(() => {
+    const t = setInterval(() => setSessionElapsed(Date.now() - sessionStart), 15000);
+    return () => clearInterval(t);
+  }, [sessionStart]);
+
+  const elapsedMinutes = Math.floor(sessionElapsed / 60000);
+  const sessionLocked = sessionElapsed >= SESSION_CAP_MS;
+  const sessionWarning = sessionElapsed >= SESSION_WARN_MS && !sessionLocked;
 
   // Persist active conversation so it survives navigating to other pages
   useEffect(() => {
@@ -141,9 +178,17 @@ export default function AIChat() {
     setMessages([getDefaultWelcome()]);
   };
 
+  const startNewSession = () => {
+    const key = `voxlibre_session_start_${user?.id ?? "guest"}`;
+    sessionStorage.setItem(key, String(Date.now()));
+    setSessionStart(Date.now());
+    setSessionElapsed(0);
+    startNewConversation();
+  };
+
   const handleSend = async (text?: string, forceEnd = false) => {
     const messageText = text || input.trim();
-    if (!messageText || isLoading) return;
+    if (!messageText || isLoading || sessionLocked) return;
     const wantsToEnd = forceEnd || END_PATTERNS.test(messageText);
 
     const userMessage: Message = {
@@ -154,20 +199,43 @@ export default function AIChat() {
     };
 
     const conversationHistory = messagesRef.current
-      .filter(m => m.id !== "welcome")
+      .filter(m => m.id !== "welcome" && !m.id.startsWith("crisis"))
       .map(m => ({ role: m.role, content: m.content }));
     conversationHistory.push({ role: "user", content: messageText });
 
-    setMessages((prev) => [...prev, userMessage]);
+    // ---- Tier 1: deterministic client pre-filter (<10ms) ----
+    // Show the crisis card immediately; the server re-checks and logs the event.
+    const localCrisis = detectDirectCrisis(messageText);
+    if (localCrisis.detected) {
+      setMessages((prev) => [...prev, userMessage, {
+        id: `crisis-${Date.now() + 1}`,
+        role: "assistant",
+        content: CRISIS_MESSAGE,
+        timestamp: new Date(),
+      }]);
+      setInput("");
+      setCrisisAlert({ riskType: localCrisis.riskType, expanded: true });
+      // Fire-and-forget: server validates and writes the safety audit trail.
+      supabase.functions.invoke("ai-therapy-chat", {
+        body: { messages: conversationHistory },
+      }).catch(() => { /* audit call failures are non-blocking */ });
+      return;
+    }
+
     setInput("");
     setIsLoading(true);
 
     try {
-      const reply = await callAI(conversationHistory, wantsToEnd);
+      const data = await callAI(conversationHistory, wantsToEnd);
+      if (data?.crisis) {
+        setCrisisAlert({ riskType: data.riskType ?? "crisis_unspecified", expanded: true });
+      }
       setMessages((prev) => [...prev, {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: reply || (wantsToEnd ? "Thank you for today. Take care of yourself — I'm here whenever you want to talk again." : "I'm here to listen. Could you tell me more?"),
+        content: data?.crisis
+          ? CRISIS_MESSAGE
+          : data?.message || (wantsToEnd ? "Thank you for today. Take care of yourself — I'm here whenever you want to talk again." : "I'm here to listen. Could you tell me more?"),
         timestamp: new Date(),
       }]);
     } catch (error) {
@@ -212,12 +280,66 @@ export default function AIChat() {
               <h1 className="font-display text-lg font-semibold text-foreground">AI Therapy Chat</h1>
               <p className="text-xs text-muted-foreground">Your 24/7 resilience coach</p>
             </div>
-            {messages.length > 1 && !ended && (
+            {messages.length > 1 && !ended && !sessionLocked && (
               <Button variant="outline" size="sm" disabled={isLoading} onClick={() => handleSend("I'd like to end our conversation here.", true)}>
                 End conversation
               </Button>
             )}
           </motion.div>
+
+          {/* Crisis support card — non-dismissible for this session */}
+          {crisisAlert && crisisAlert.expanded && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-4"
+            >
+              <div className="rounded-2xl border-2 border-destructive/40 bg-destructive/5 p-4">
+                <div className="flex items-start gap-3">
+                  <ShieldAlert className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
+                  <div className="flex-1 space-y-2">
+                    <p className="font-semibold text-sm text-foreground">
+                      Immediate support is available right now
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      These lines are free and answered by real people in South Africa. Tap a card to call or message:
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {CRISIS_CONTACTS.map((c) => (
+                        <a
+                          key={c.name}
+                          href={c.whatsapp ? `https://wa.me/${c.whatsapp}` : `tel:${c.tel}`}
+                          target={c.whatsapp ? "_blank" : undefined}
+                          rel="noreferrer"
+                          className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 hover:bg-muted/40 transition-colors"
+                        >
+                          {c.whatsapp ? (
+                            <MessageCircle className="w-4 h-4 text-sunny flex-shrink-0" />
+                          ) : (
+                            <Phone className="w-4 h-4 text-sunny flex-shrink-0" />
+                          )}
+                          <span>
+                            <span className="block text-xs font-medium text-foreground">{c.name}</span>
+                            <span className="block text-xs text-muted-foreground">{c.detail}</span>
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      In immediate danger? Call <strong>10111</strong> or go to your nearest hospital emergency room.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setCrisisAlert({ ...crisisAlert, expanded: false })}
+                    >
+                      I'm safe right now — minimise
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
 
           {/* Messages */}
           <div className="flex-1 overflow-y-auto py-4 space-y-4">
@@ -293,8 +415,21 @@ export default function AIChat() {
             <div ref={messagesEndRef} />
           </div>
 
+          {/* Collapsed crisis banner — stays visible for the whole session */}
+          {crisisAlert && !crisisAlert.expanded && (
+            <button
+              onClick={() => setCrisisAlert({ ...crisisAlert, expanded: true })}
+              className="w-full flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-left"
+            >
+              <ShieldAlert className="w-4 h-4 text-destructive flex-shrink-0" />
+              <span className="text-xs text-foreground">
+                Crisis support stays here whenever you need it — <strong>SADAG 0800 567 567</strong> · tap to reopen
+              </span>
+            </button>
+          )}
+
           {/* Suggested Prompts - only show when no analyzer context and few messages */}
-          {messages.length <= 1 && !analyzerContext && (
+          {messages.length <= 1 && !analyzerContext && !sessionLocked && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -317,11 +452,31 @@ export default function AIChat() {
             </motion.div>
           )}
 
+          {/* Session wrap-up warning (anti-dependency) */}
+          {sessionWarning && !ended && (
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-sunny-soft bg-sunny-soft/30 px-3 py-2">
+              <Clock className="w-4 h-4 text-sunny flex-shrink-0" />
+              <p className="text-xs text-foreground">
+                You've been talking for about {elapsedMinutes} minutes. When you're ready, start wrapping up — steady, regular check-ins help more than long sessions.
+              </p>
+            </div>
+          )}
+
           {/* Input Area */}
-          {ended ? (
+          {sessionLocked && !ended ? (
+            <div className="pt-3 border-t border-border/50">
+              <div className="rounded-2xl border border-border bg-card p-4 text-center space-y-2">
+                <p className="text-sm font-medium text-foreground">You've reached this session's time limit</p>
+                <p className="text-xs text-muted-foreground">
+                  VoxLibre caps sessions at about 25 minutes — real support thrives on steady check-ins, not marathon chats. If you're in crisis, SADAG is free and open 24h: <strong>0800 567 567</strong>.
+                </p>
+                <Button onClick={startNewSession}>Start a new session</Button>
+              </div>
+            </div>
+          ) : ended ? (
             <div className="pt-3 border-t border-border/50 text-center space-y-2">
               <p className="text-sm text-muted-foreground">This conversation has ended.</p>
-              <Button onClick={startNewConversation}>Start a new conversation</Button>
+              <Button onClick={sessionLocked ? startNewSession : startNewConversation}>Start a new conversation</Button>
             </div>
           ) : (
           <div className="pt-3 border-t border-border/50">
