@@ -14,19 +14,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const navLinks = [
+const publicNavLinks = [
   { href: "/", label: "Home" },
   { href: "/analyzer", label: "Issue Analyzer" },
-  { href: "/vocal-vent", label: "Vocal Vent" },
+];
+
+const memberNavLinks = [
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/analyzer", label: "Issue Analyzer" },
   { href: "/chat", label: "AI Therapy" },
   { href: "/journal", label: "Journal" },
-  { href: "/dashboard", label: "Dashboard" },
+  { href: "/vocal-vent", label: "Vocal Vent" },
 ];
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const { user, signOut } = useAuth();
+  const navLinks = user ? memberNavLinks : publicNavLinks;
 
   const handleSignOut = async () => {
     await signOut();
