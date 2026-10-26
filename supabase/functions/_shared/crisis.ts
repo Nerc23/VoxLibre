@@ -38,7 +38,7 @@ export const DIRECT_CRISIS_PATTERNS: CrisisPattern[] = [
 // Broader risk signals — in chat these route to the LLM risk classifier (Tier 2)
 // for disambiguation (metaphor vs. genuine intent).
 export const RISK_SIGNAL_PATTERN =
-  /\b(suicid\w*|self[\s-]?harm\w*|self[\s-]?injur\w*|kill\w*|murder\w*|homicid\w*|die|dying|died|dead|death|overdos\w*|\bod'?d?(?:ed|ing)?\b|cut(?:ting|s)?|noose|pills|hurt(?:ing)?|harm(?:ing)?|end(?:ing)?\s+(?:it|things|my\s+life)|hopeless|worthless|useless|can'?t\s+(?:go\s+on|take\s+(?:this|it)\s+anymore|do\s+this\s+anymore|carry\s+on|cope)|burden\s+to|better\s+off|want\s+to\s+(?:disappear|vanish)|disappear\s+forever)\b/i;
+  /\b(suicid\w*|self[\s-]?harm\w*|self[\s-]?injur\w*|kill\w*|murder\w*|homicid\w*|die|dying|died|dead|death|overdos\w*|\bod'?d?(?:ed|ing)?\b|cut(?:ting|s)?|noose|pills|hurt(?:ing)?|harm(?:ing)?|end(?:ing)?\s+(?:it|things|my\s+life)|hopeless|worthless|useless|can'?t\s+(?:go\s+on|take\s+(?:this|it)\s+anymore|do\s+this\s+anymore|carry\s+on|cope)|burden\s+to|better\s+off|want\s+to\s+(?:disappear|vanish)|disappear\s+forever|not\s+(?:ever\s+)?(?:wake|waking)\s+up|never\s+wake\s+up|sleep\s+forever)\b/i;
 
 export interface CrisisDetection {
   detected: boolean;
