@@ -79,7 +79,9 @@ export const CRISIS_RESPONSE = `I'm pausing our usual conversation because your 
 
 If you or someone else is in immediate danger, call **10111** or go to your nearest hospital emergency room.
 
-You are not in trouble, and you did nothing wrong by feeling this way. If you're safe right now and meant something different, tell me and I'll keep listening — but please keep these numbers close.`;
+You are not in trouble, and you did nothing wrong by feeling this way. If you're safe right now and meant something different, tell me and I'll keep listening — but please keep these numbers close.
+
+When you're ready for ongoing support, the **Support** page in the menu lists registered South African professionals (HPCSA & SACSSP) you can contact directly.`;
 
 // Shorter notice injected into structured analyzer output (Issue Analyzer,
 // Journal, Vocal Vent) when the deterministic filter detects a crisis.
@@ -91,7 +93,9 @@ Please reach out to a real person right now — these lines are free:
 - **Lifeline South Africa**: 0861 322 322
 - **GBV Command Centre**: 0800 428 428
 
-If you or someone else is in immediate danger, call **10111** or go to your nearest hospital emergency room. If you're safe right now and meant something different, say so and we'll continue together.`;
+If you or someone else is in immediate danger, call **10111** or go to your nearest hospital emergency room. If you're safe right now and meant something different, say so and we'll continue together.
+
+When you're ready for ongoing support, the **Support** page in the menu lists registered South African professionals (HPCSA & SACSSP) you can contact directly.`;
 }
 
 // Audit trail: minimal, POPIA-aligned record of flagged safety events.

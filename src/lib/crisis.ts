@@ -67,4 +67,6 @@ export const CRISIS_MESSAGE = `I'm pausing our usual conversation because your s
 
 If you or someone else is in immediate danger, call **10111** or go to your nearest hospital emergency room.
 
-You are not in trouble, and you did nothing wrong by feeling this way. If you're safe right now and meant something different, tell me and I'll keep listening — but please keep these numbers close.`;
+You are not in trouble, and you did nothing wrong by feeling this way. If you're safe right now and meant something different, tell me and I'll keep listening — but please keep these numbers close.
+
+When you're ready for ongoing support, the **Support** page in the menu lists registered South African professionals (HPCSA & SACSSP) you can contact directly.`;

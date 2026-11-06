@@ -44,6 +44,7 @@ export function Footer() {
             <h4 className="font-semibold text-foreground mb-4">Support</h4>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li><a href="mailto:support@voxlibre.app" className="hover:text-primary transition-colors">Contact Us</a></li>
+              <li><Link to="/support" className="hover:text-primary transition-colors">Professional Support</Link></li>
               <li><Link to="/terms" className="hover:text-primary transition-colors">Terms of Service</Link></li>
             </ul>
             <div className="mt-6 p-3 rounded-lg bg-primary-soft/50">

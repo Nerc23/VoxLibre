@@ -77,6 +77,84 @@ export type Database = {
         }
         Relationships: []
       }
+      professionals: {
+        Row: {
+          address: string | null
+          bio: string | null
+          booking_url: string | null
+          city: string
+          created_at: string
+          designation: string
+          email: string | null
+          full_name: string
+          id: string
+          is_active: boolean
+          languages: string[]
+          last_verified_at: string
+          mode: string
+          phone: string
+          practice_name: string | null
+          province: string
+          registration_body: string
+          registration_number: string
+          session_fee: string | null
+          source: string
+          source_url: string | null
+          specialties: string[]
+          website: string | null
+        }
+        Insert: {
+          address?: string | null
+          bio?: string | null
+          booking_url?: string | null
+          city: string
+          created_at?: string
+          designation: string
+          email?: string | null
+          full_name: string
+          id?: string
+          is_active?: boolean
+          languages?: string[]
+          last_verified_at?: string
+          mode: string
+          phone: string
+          practice_name?: string | null
+          province: string
+          registration_body: string
+          registration_number: string
+          session_fee?: string | null
+          source: string
+          source_url?: string | null
+          specialties?: string[]
+          website?: string | null
+        }
+        Update: {
+          address?: string | null
+          bio?: string | null
+          booking_url?: string | null
+          city?: string
+          created_at?: string
+          designation?: string
+          email?: string | null
+          full_name?: string
+          id?: string
+          is_active?: boolean
+          languages?: string[]
+          last_verified_at?: string
+          mode?: string
+          phone?: string
+          practice_name?: string | null
+          province?: string
+          registration_body?: string
+          registration_number?: string
+          session_fee?: string | null
+          source?: string
+          source_url?: string | null
+          specialties?: string[]
+          website?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string

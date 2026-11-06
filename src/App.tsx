@@ -22,6 +22,7 @@ import NotFound from "./pages/NotFound";
 import Documentation from "./pages/Documentation";
 import CaseStudies from "./pages/CaseStudies";
 import FAQ from "./pages/FAQ";
+import ProfessionalSupport from "./pages/ProfessionalSupport";
 
 const queryClient = new QueryClient();
 
@@ -49,6 +50,7 @@ const App = () => (
             <Route path="/documentation" element={<Documentation />} />
             <Route path="/case-studies" element={<CaseStudies />} />
             <Route path="/faq" element={<FAQ />} />
+            <Route path="/support" element={<ProfessionalSupport />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

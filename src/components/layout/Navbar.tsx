@@ -17,6 +17,7 @@ import {
 const publicNavLinks = [
   { href: "/", label: "Home" },
   { href: "/analyzer", label: "Issue Analyzer" },
+  { href: "/support", label: "Support" },
 ];
 
 const memberNavLinks = [
@@ -25,6 +26,7 @@ const memberNavLinks = [
   { href: "/chat", label: "AI Therapy" },
   { href: "/journal", label: "Journal" },
   { href: "/vocal-vent", label: "Vocal Vent" },
+  { href: "/support", label: "Support" },
 ];
 
 export function Navbar() {

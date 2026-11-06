@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ const suggestedPrompts = [
   "I'm constantly comparing myself to others",
   "I think I might be burned out",
   "Help me prepare for a difficult conversation",
+  "I'd like to talk to a real professional",
 ];
 
 const WELCOME_MESSAGE = `Hello, I'm your VoxLibre Resilience Coach. I'm here to help you identify emotional patterns, set healthy boundaries, and provide support for whatever you're going through.
@@ -328,13 +330,18 @@ export default function AIChat() {
                     <p className="text-xs text-muted-foreground">
                       In immediate danger? Call <strong>10111</strong> or go to your nearest hospital emergency room.
                     </p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setCrisisAlert({ ...crisisAlert, expanded: false })}
-                    >
-                      I'm safe right now — minimise
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" asChild>
+                        <Link to="/support">Find a professional on the Support page</Link>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setCrisisAlert({ ...crisisAlert, expanded: false })}
+                      >
+                        I'm safe right now — minimise
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </div>
