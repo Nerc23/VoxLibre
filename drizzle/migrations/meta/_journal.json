@@ -15,6 +15,13 @@
       "when": 1793958271240,
       "tag": "0001_create_professionals_directory",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794290983047,
+      "tag": "0002_allow_unverified_directory_profiles",
+      "breakpoints": true
     }
   ]
 }

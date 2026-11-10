@@ -1,0 +1,2 @@
+ALTER TABLE public.professionals DROP CONSTRAINT professionals_registration_body_check;
+ALTER TABLE public.professionals ADD CONSTRAINT professionals_registration_body_check CHECK (registration_body IN ('HPCSA', 'SACSSP', ''));

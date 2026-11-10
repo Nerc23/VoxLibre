@@ -36,7 +36,7 @@ interface Professional {
   id: string;
   full_name: string;
   designation: string;
-  registration_body: "HPCSA" | "SACSSP";
+  registration_body: "HPCSA" | "SACSSP" | "";
   registration_number: string;
   practice_name: string | null;
   specialties: string[];
@@ -127,7 +127,7 @@ function ProfessionalCard({ p }: { p: Professional }) {
         </div>
         <Badge variant="secondary" className="flex-shrink-0 gap-1">
           <ShieldCheck className="w-3 h-3" />
-          {p.registration_body}
+          {p.registration_body || "Directory profile"}
         </Badge>
       </div>
 
@@ -157,25 +157,25 @@ function ProfessionalCard({ p }: { p: Professional }) {
       </div>
 
       <p className="text-[11px] text-muted-foreground">
-        Listed via {SOURCE_LABELS[p.source]} · Registration {p.registration_number} · Verified {formatVerified(p.last_verified_at)}
+        Listed via {SOURCE_LABELS[p.source]} · Directory checked {formatVerified(p.last_verified_at)}
       </p>
 
-      <div className="grid grid-cols-3 gap-2 mt-auto">
-        <Button variant="outline" size="sm" asChild className="gap-1 px-1">
+      <div className="flex flex-wrap gap-2 mt-auto">
+        {p.phone && <Button variant="outline" size="sm" asChild className="gap-1 px-2">
           <a href={`tel:${p.phone.replace(/\s+/g, "")}`}>
             <Phone className="w-3.5 h-3.5" /> Call
           </a>
-        </Button>
-        <Button variant="outline" size="sm" asChild className="gap-1 px-1" disabled={!p.email}>
-          <a href={p.email ? enquiryMailto(p) : undefined}>
+        </Button>}
+        {p.email && <Button variant="outline" size="sm" asChild className="gap-1 px-2">
+          <a href={enquiryMailto(p)}>
             <Mail className="w-3.5 h-3.5" /> Email
           </a>
-        </Button>
-        <Button size="sm" asChild className="gap-1 px-1">
-          <a href={p.booking_url || enquiryMailto(p)}>
-            <CalendarCheck className="w-3.5 h-3.5" /> Book
+        </Button>}
+        {(p.booking_url || p.source_url) && <Button size="sm" asChild className="gap-1 px-2">
+          <a href={p.booking_url || p.source_url || undefined} target="_blank" rel="noreferrer">
+            <CalendarCheck className="w-3.5 h-3.5" /> {p.booking_url ? "Book" : "Enquire"}
           </a>
-        </Button>
+        </Button>}
       </div>
 
       <Dialog>
@@ -192,38 +192,39 @@ function ProfessionalCard({ p }: { p: Professional }) {
             <p className="text-muted-foreground">{p.designation}{p.practice_name ? ` · ${p.practice_name}` : ""}</p>
             {p.bio && <p className="leading-relaxed">{p.bio}</p>}
             <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-1">
+              {p.registration_body ? <>
               <p className="flex items-center gap-2 font-medium text-foreground">
-                <ShieldCheck className="w-4 h-4 text-primary" /> Registered with {p.registration_body}
+                <ShieldCheck className="w-4 h-4 text-primary" /> Listed registration: {p.registration_body}
               </p>
-              <p className="text-xs text-muted-foreground">
-                Registration number: {p.registration_number} · {REG_BODY_INFO[p.registration_body].detail}
-              </p>
+              {p.registration_number && <p className="text-xs text-muted-foreground">Registration number: {p.registration_number}</p>}
+              <p className="text-xs text-muted-foreground">{REG_BODY_INFO[p.registration_body].detail}</p>
               <a
                 href={REG_BODY_INFO[p.registration_body].url}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
               >
-                Verify registration on {REG_BODY_INFO[p.registration_body].url.replace("https://www.", "")} <ExternalLink className="w-3 h-3" />
+                Check current registration with {p.registration_body} <ExternalLink className="w-3 h-3" />
               </a>
+              </> : <p className="text-xs text-muted-foreground">VoxLibre has not independently confirmed registration or current practice status. Please check with the relevant council before booking.</p>}
             </div>
             <div className="text-xs text-muted-foreground space-y-1">
               <p>Specialties: {p.specialties.join(", ")}</p>
               <p>Languages: {p.languages.join(", ")}</p>
               <p>Mode: {MODE_LABELS[p.mode]}</p>
               {p.address && <p className="flex items-start gap-1.5"><MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />{p.address}, {p.city}</p>}
-              <p>Source: {SOURCE_LABELS[p.source]} · Details verified {formatVerified(p.last_verified_at)}</p>
+              <p>Source: {SOURCE_LABELS[p.source]} · Directory page checked {formatVerified(p.last_verified_at)}</p>
             </div>
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <Button variant="outline" size="sm" asChild>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {p.phone && <Button variant="outline" size="sm" asChild>
                 <a href={`tel:${p.phone.replace(/\s+/g, "")}`}><Phone className="w-3.5 h-3.5 mr-1" /> Call</a>
-              </Button>
-              <Button variant="outline" size="sm" asChild disabled={!p.email}>
-                <a href={p.email ? enquiryMailto(p) : undefined}><Mail className="w-3.5 h-3.5 mr-1" /> Email</a>
-              </Button>
-              <Button size="sm" asChild>
-                <a href={p.booking_url || enquiryMailto(p)}><CalendarCheck className="w-3.5 h-3.5 mr-1" /> Book</a>
-              </Button>
+              </Button>}
+              {p.email && <Button variant="outline" size="sm" asChild>
+                <a href={enquiryMailto(p)}><Mail className="w-3.5 h-3.5 mr-1" /> Email</a>
+              </Button>}
+              {(p.booking_url || p.source_url) && <Button size="sm" asChild>
+                <a href={p.booking_url || p.source_url || undefined} target="_blank" rel="noreferrer"><CalendarCheck className="w-3.5 h-3.5 mr-1" /> {p.booking_url ? "Book" : "Enquire"}</a>
+              </Button>}
             </div>
             {p.source_url && (
               <a href={p.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
@@ -329,8 +330,14 @@ export default function ProfessionalSupport() {
           </h1>
           <p className="mt-3 text-muted-foreground leading-relaxed">
             Sometimes the right next step is a real human. VoxLibre is your between-session companion —
-            here you can find and contact registered South African professionals directly: psychologists,
+            here you can browse practitioners listed by trusted South African directories and contact them through their published profiles: psychologists,
             psychiatrists and social workers, in person or online.
+          </p>
+        </section>
+
+        <section className="container mx-auto px-4 pb-6 max-w-6xl">
+          <p className="text-xs text-muted-foreground border-l-2 border-primary/40 pl-3">
+            Listings are sourced from independent practitioner directories. VoxLibre is not affiliated with practitioners and does not independently confirm registration, availability, or contact details. Directory pages were checked on 9 November 2026; confirm current status with the HPCSA or SACSSP before booking. Only contact details published by the practitioner are shown.
           </p>
         </section>
 
