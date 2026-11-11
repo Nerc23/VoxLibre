@@ -342,7 +342,7 @@ export default function ProfessionalSupport() {
 
         <section className="container mx-auto px-4 pb-6 max-w-6xl">
           <p className="text-xs text-muted-foreground border-l-2 border-primary/40 pl-3">
-            Listings are sourced from independent practitioner directories. VoxLibre is not affiliated with practitioners and does not independently confirm registration, availability, or contact details. Directory pages were checked on 9 November 2026; confirm current status with the HPCSA or SACSSP before booking. Only contact details published by the practitioner are shown.
+            Listings are sourced from independent practitioner directories. VoxLibre is not affiliated with practitioners and does not independently confirm registration, availability, or contact details. Directory pages were reviewed on 11 November 2026; confirm current status with the HPCSA or SACSSP before booking. Only contact details published by the practitioner are shown.
           </p>
         </section>
 
