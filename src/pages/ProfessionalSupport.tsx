@@ -69,6 +69,11 @@ const SOURCE_URLS: Record<Professional["source"], string> = {
 };
 
 const REG_BODY_INFO: Record<Professional["registration_body"], { name: string; url: string; detail: string }> = {
+  "": {
+    name: "Not independently verified",
+    url: "https://www.hpcsa.co.za",
+    detail: "Confirm current registration with the relevant professional council before booking.",
+  },
   HPCSA: {
     name: "HPCSA",
     url: "https://www.hpcsa.co.za",
