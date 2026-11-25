@@ -1,0 +1,2 @@
+# Project Architecture
+- Validate practitioner source URLs with `src/lib/professionalDirectory.ts` before rendering; this prevents directory homepages or off-domain records from appearing as individual profiles.

@@ -81,7 +81,7 @@ If you or someone else is in immediate danger, call **10111** or go to your near
 
 You are not in trouble, and you did nothing wrong by feeling this way. If you're safe right now and meant something different, tell me and I'll keep listening — but please keep these numbers close.
 
-When you're ready for ongoing support, the **Support** page in the menu lists registered South African professionals (HPCSA & SACSSP) you can contact directly.`;
+When you're ready for ongoing support, the **Support** page links to practitioner profiles from independent South African directories. VoxLibre does not verify registration, availability, or contact details; check current registration with the relevant council and use the options published on each profile.`;
 
 // Shorter notice injected into structured analyzer output (Issue Analyzer,
 // Journal, Vocal Vent) when the deterministic filter detects a crisis.
@@ -95,7 +95,7 @@ Please reach out to a real person right now — these lines are free:
 
 If you or someone else is in immediate danger, call **10111** or go to your nearest hospital emergency room. If you're safe right now and meant something different, say so and we'll continue together.
 
-When you're ready for ongoing support, the **Support** page in the menu lists registered South African professionals (HPCSA & SACSSP) you can contact directly.`;
+When you're ready for ongoing support, the **Support** page links to practitioner profiles from independent South African directories. VoxLibre does not verify registration, availability, or contact details; check current registration with the relevant council and use the options published on each profile.`;
 }
 
 // Audit trail: minimal, POPIA-aligned record of flagged safety events.

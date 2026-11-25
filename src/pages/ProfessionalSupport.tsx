@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { isTrustedProfessionalProfileUrl } from "@/lib/professionalDirectory";
 import {
   Search,
   MapPin,
@@ -116,7 +117,7 @@ function enquiryMailto(p: Professional): string {
   return `mailto:${p.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-function formatVerified(dateStr: string): string {
+function formatProfileCheckDate(dateStr: string): string {
   const d = new Date(`${dateStr}T00:00:00`);
   return d.toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" });
 }
@@ -162,7 +163,7 @@ function ProfessionalCard({ p }: { p: Professional }) {
       </div>
 
       <p className="text-[11px] text-muted-foreground">
-        Listed via {SOURCE_LABELS[p.source]} · Directory checked {formatVerified(p.last_verified_at)}
+        Listed via {SOURCE_LABELS[p.source]} · Profile page checked {formatProfileCheckDate(p.last_verified_at)}
       </p>
 
       <div className="flex flex-wrap gap-2 mt-auto">
@@ -218,7 +219,7 @@ function ProfessionalCard({ p }: { p: Professional }) {
               <p>Languages: {p.languages.join(", ")}</p>
               <p>Mode: {MODE_LABELS[p.mode]}</p>
               {p.address && <p className="flex items-start gap-1.5"><MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />{p.address}, {p.city}</p>}
-              <p>Source: {SOURCE_LABELS[p.source]} · Directory page checked {formatVerified(p.last_verified_at)}</p>
+              <p>Source: {SOURCE_LABELS[p.source]} · Profile page checked {formatProfileCheckDate(p.last_verified_at)}</p>
             </div>
             <div className="flex flex-wrap gap-2 pt-1">
               {p.phone && <Button variant="outline" size="sm" asChild>
@@ -265,7 +266,11 @@ export default function ProfessionalSupport() {
           console.error("Failed to load professionals:", error);
           setLoadError(true);
         } else {
-          setProfessionals(data || []);
+          setProfessionals(
+            (data || []).filter((profile) =>
+              isTrustedProfessionalProfileUrl(profile.source, profile.source_url),
+            ),
+          );
         }
         setIsLoading(false);
       });
@@ -335,14 +340,14 @@ export default function ProfessionalSupport() {
           </h1>
           <p className="mt-3 text-muted-foreground leading-relaxed">
             Sometimes the right next step is a real human. VoxLibre is your between-session companion —
-            here you can browse practitioners listed by trusted South African directories and contact them through their published profiles: psychologists,
-            psychiatrists and social workers, in person or online.
+            here you can browse profile listings from trusted South African directories and follow the contact options each practitioner publishes: psychologists,
+            counsellors, social workers and other independent practitioners, in person or online.
           </p>
         </section>
 
         <section className="container mx-auto px-4 pb-6 max-w-6xl">
           <p className="text-xs text-muted-foreground border-l-2 border-primary/40 pl-3">
-            Listings are sourced from independent practitioner directories. VoxLibre is not affiliated with practitioners and does not independently confirm registration, availability, or contact details. Directory pages were reviewed on 11 November 2026; confirm current status with the HPCSA or SACSSP before booking. Only contact details published by the practitioner are shown.
+            Listings link directly to profiles on independent practitioner directories. VoxLibre is not affiliated with practitioners and does not independently confirm registration, availability, or contact details. Check each source profile and confirm current registration with the relevant council before booking. Only contact details published by the practitioner are shown.
           </p>
         </section>
 
@@ -423,7 +428,7 @@ export default function ProfessionalSupport() {
             <Landmark className="w-5 h-5 text-primary" /> Official registration bodies
           </h2>
           <p className="text-sm text-muted-foreground mb-4 max-w-3xl">
-            Every legitimate practitioner must be actively registered. Psychologists and psychiatrists register with the HPCSA; social workers with the SACSSP. Use these official registers to confirm a practitioner's status before you book.
+            Registration requirements depend on profession. Psychologists and psychiatrists register with the HPCSA; social workers register with the SACSSP. Use these official registers to confirm a practitioner's current status before booking.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
@@ -489,11 +494,11 @@ export default function ProfessionalSupport() {
               </div>
               <div>
                 <p className="font-semibold text-foreground mb-1">Data freshness — verify before you book</p>
-                <p>Listing details carry a "verified" date, but registrations change. A practitioner must be actively registered at the time you book. Always confirm current registration with the HPCSA or SACSSP using the button on each profile.</p>
+                <p>The date on each listing shows when its source profile was last checked; it is not a registration check. Registration can change, so confirm current status with the relevant council using the official links above.</p>
               </div>
               <div>
                 <p className="font-semibold text-foreground mb-1">Your privacy (POPIA)</p>
-                <p>Browsing this directory involves no personal data. If you contact a practitioner by phone or email, you share information directly with them — VoxLibre is not part of that conversation. Practitioners handle your information under their own POPIA obligations as independent responsible parties.</p>
+                <p>This page does not send your journal or chat content to practitioners. When you open an external profile or contact a practitioner, review that site's privacy practices before sharing personal information; practitioners handle information under their own POPIA obligations.</p>
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
