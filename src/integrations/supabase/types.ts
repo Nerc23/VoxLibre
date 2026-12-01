@@ -23,6 +23,7 @@ export type Database = {
           metadata: Json | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           activity_type: string
           created_at?: string
@@ -53,6 +54,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ai_insights?: string | null
           allow_ai_analysis?: boolean | null
@@ -103,6 +105,7 @@ export type Database = {
           specialties: string[]
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           bio?: string | null
@@ -164,6 +167,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -192,6 +196,7 @@ export type Database = {
           risk_type: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           detection_source: string
@@ -220,6 +225,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed?: boolean | null
           created_at?: string
@@ -246,6 +252,7 @@ export type Database = {
           transcript: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           analysis?: string | null
           created_at?: string
