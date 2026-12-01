@@ -18,7 +18,7 @@ describe("isTrustedProfessionalProfileUrl", () => {
     expect(
       isTrustedProfessionalProfileUrl(
         "sacssp",
-        "https://www.sacssp.co.za/register/practitioner-name",
+        "https://www.sacssp.co.za/social-worker/practitioner-name",
       ),
     ).toBe(true);
   });
