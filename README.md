@@ -64,67 +64,7 @@ Voxlibre helps users:
 | `/privacy` | 🛡️ **Privacy** | Explains how application data is handled and what privacy choices are available. |
 | `*` | 🚧 **Not Found** | Displays a friendly 404 page when a route does not exist. |
 
-## 🚀 Getting Started
 
-### ✅ Prerequisites
-
-- Node.js
-- npm or Bun
-- A Supabase project
-
-### 📥 Installation
-
-```bash
-git clone https://github.com/Nerc23/mindful-echo.git
-cd mindful-echo
-npm install
-```
-
-Create or verify `.env` with the required Vite and Supabase values:
-
-```env
-VITE_SUPABASE_URL=your-supabase-url
-VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
-```
-
-### ▶️ Run Locally
-
-```bash
-npm run dev
-```
-
-The development server will usually be available at:
-
-```text
-http://localhost:8080
-```
-
-### 🏗️ Production Build
-
-```bash
-npm run build
-npm run preview
-```
-
-## 🧪 Testing and Linting
-
-Run unit tests:
-
-```bash
-npm test
-```
-
-Watch tests during development:
-
-```bash
-npm run test:watch
-```
-
-Run lint checks:
-
-```bash
-npm run lint
-```
 
 ## 📁 Project Structure
 
