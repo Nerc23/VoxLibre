@@ -1,12 +1,12 @@
-# 🌿 Mindful Echo
+# 🌿 Voxlibre
 
-**Mindful Echo** is a mental-wellness application that provides a private, supportive space for reflection, emotional analysis, journaling, and AI-assisted conversation. It combines several self-guided tools with information about professional support resources.
+**Voxlibre** is a mental-wellness application that provides a private, supportive space for reflection, emotional analysis, journaling, and AI-assisted conversation. It combines several self-guided tools with information about professional support resources.
 
-> ⚠️ Mindful Echo is a supportive wellness tool, not a replacement for professional diagnosis or emergency care.
+> ⚠️ Voxlibre is a supportive wellness tool, not a replacement for professional diagnosis or emergency care.
 
 ## ✨ What It Does
 
-Mindful Echo helps users:
+Voxlibre helps users:
 
 - 💭 Explore and understand emotional responses
 - 📓 Record thoughts and experiences in a personal journal
@@ -45,7 +45,7 @@ Mindful Echo helps users:
 
 | Route | Page | Purpose |
 |---|---|---|
-| `/` | 🏠 **Index / Landing** | Introduces Mindful Echo and directs visitors toward the main tools and account actions. |
+| `/` | 🏠 **Index / Landing** | Introduces voxlibreoxlibre and directs visitors toward the main tools and account actions. |
 | `/login` | 🔑 **Login** | Allows existing users to sign in to their account securely. |
 | `/signup` | 📝 **Signup** | Creates a new Mindful Echo account and begins the onboarding process. |
 | `/forgot-password` | 📧 **Forgot Password** | Lets a user request a password-reset email. |
@@ -157,7 +157,7 @@ The Supabase layer provides:
 
 ## 🔒 Privacy and Safety
 
-Mindful Echo should be configured with appropriate:
+Voxlibre should be configured with appropriate:
 
 - 🔑 Environment variable protection
 - 🛡️ Supabase Row Level Security policies
@@ -168,6 +168,8 @@ Mindful Echo should be configured with appropriate:
 
 Never treat AI-generated analysis as a medical diagnosis or emergency response.
 
+**URL**: https://voxlibree.netlify.app/
+
 ## ⚠️ Disclaimer
 
-Mindful Echo does not provide professional therapy or emergency mental-health services. Users experiencing immediate danger or a medical emergency should contact local emergency services or a qualified professional.
+Voxlibre does not provide professional therapy or emergency mental-health services. Users experiencing immediate danger or a medical emergency should contact local emergency services or a qualified professional.
